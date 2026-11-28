@@ -254,11 +254,14 @@ dialog textarea{width:100%;height:46vh;font:400 12px/1.5 var(--f-mono);backgroun
 }
 @media (prefers-reduced-motion: reduce){*,*::before,*::after{transition:none !important;animation:none !important;scroll-behavior:auto !important}}
 
+.backlink{display:inline-flex;align-items:center;gap:var(--s1);min-height:44px;padding-right:var(--s4);margin-right:var(--s1);border-right:1px solid var(--line);font:500 11px/1 var(--f-mono);letter-spacing:.1em;text-transform:uppercase;color:var(--muted);text-decoration:none}.backlink:hover{color:var(--fg)}@media (max-width:640px){.backlink__t{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}.backlink{padding-right:var(--s2);margin-right:0}}
+.meta{display:flex;flex-wrap:wrap;gap:var(--s3) var(--s6);margin:var(--s3) 0 0;padding:var(--s3) 0 0;border-top:1px solid var(--line)}.meta dt{font:600 11px/1 var(--f-body);letter-spacing:.16em;text-transform:uppercase;color:var(--muted);margin-bottom:var(--s1)}.meta dd{margin:0;font:500 15px/1.3 var(--f-head);color:var(--accent)}.meta dd a{color:inherit;text-decoration:none;border-bottom:1px solid var(--line);transition:border-color var(--t-hover) var(--ease-out)}.meta dd a:hover{border-bottom-color:currentColor}
 </style>
 </head>
 <body>
 <a class="skip" href="#main">Pular para o conteúdo</a>
 <header class="bar">
+  <a class="backlink" href="../index.html#pranchas" aria-label="Voltar para La Bottega"><span aria-hidden="true">&larr;</span><span class="backlink__t">La Bottega</span></a>
   <a class="brand" href="#topo" aria-label="Janus, início"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="12" r="4"/><path d="M12 12h9M18 12v4M21 12v3"/></svg><span>Janus</span><small>guia de integração</small></a>
   <div class="search"><input id="q" type="search" placeholder="Buscar no guia" aria-label="Buscar no guia" autocomplete="off"><kbd aria-hidden="true">/</kbd></div>
   <span id="qstat" class="sr" aria-live="polite"></span>
@@ -272,7 +275,7 @@ dialog textarea{width:100%;height:46vh;font:400 12px/1.5 var(--f-mono);backgroun
 <nav class="toc" aria-label="Índice"><details open><summary>Índice</summary><ol><li><a href="#arquitetura">1. Arquitetura da integração</a></li><li><a href="#config">2. Configuração e segredos</a></li><li><a href="#auth">3. Autenticação (login, refresh, logout, /me)</a></li><li><a href="#validar-jwt">4. Validar o JWT no seu backend (sem round-trip)</a></li><li><a href="#roles">5. Roles: como o produto mapeia identidade → papel</a></li><li><a href="#usuarios">6. CRUD de usuários (service key)</a></li><li><a href="#convite">7. Convite por magic link</a></li><li><a href="#magic-link">8. Magic link de login (usuário já existente)</a></li><li><a href="#recuperacao">9. Recuperação de senha</a></li><li><a href="#2fa">10. 2FA (opcional)</a></li><li><a href="#api-keys">11. API keys (sistemas terceiros)</a></li><li><a href="#erros">12. Erros, rate limit e lockout</a></li><li><a href="#checklist">13. Checklist de integração</a></li><li><a href="#endpoints">Referência rápida de endpoints do Janus</a></li></ol></details></nav>
 <main id="main">
   
-  <section class="doc" id="intro" style="margin-top:32px"><div class="introgrid"><div class="intro-text"><div class="titlebar"><div class="tb-text"><span class="eyebrow">Janus · guia de integração</span><h1>Integrando um produto com o Janus</h1><p>Guia completo de como qualquer produto (front + back próprios) integra com o <strong>Janus</strong> (<code>../janus</code>) — o serviço de identidade JWT deste workspace.</p></div></div>
+  <section class="doc" id="intro" style="margin-top:32px"><div class="introgrid"><div class="intro-text"><div class="titlebar"><div class="tb-text"><span class="eyebrow">Janus · guia de integração</span><h1>Integrando um produto com o Janus</h1><p>Guia completo de como qualquer produto (front + back próprios) integra com o <strong>Janus</strong> (<code>../janus</code>) — o serviço de identidade JWT deste workspace.</p><dl class="meta"><div><dt>Linguagem</dt><dd>Go 1.26</dd></div><div><dt>Interface</dt><dd>HTTP REST &middot; JWT</dd></div><div><dt>Plataforma</dt><dd>Docker &middot; Linux</dd></div><div><dt>Licença</dt><dd>MIT</dd></div><div><dt>Repositório</dt><dd><a href="https://github.com/newsand/Janus" target="_blank" rel="noopener">newsand/Janus</a></dd></div></dl></div></div>
     <h2 style="border-top:0;padding-top:0" class="sr">Introdução</h2>
     <p>Documenta exatamente o padrão usado na integração de referência <strong>crazy-back + crazy-front</strong> (<code>../crazy-back</code>, <code>../crazy-front</code>), com endpoints, payloads reais e trechos de código.</p>
     <div class="warn"><b>Regra de ouro do Janus</b>O Janus só prova identidade (<code>sub</code> = UUID do usuário) e emite JWT. <strong>Não tem roles, não tem RBAC, não redireciona nada.</strong> Papéis, permissões e qualquer dado de produto vivem <strong>no seu backend</strong>, nunca aqui. Também guarda e verifica <strong>API keys</strong> de sistemas terceiros — e de novo devolve só identidade (<a class="lnk" href="#api-keys">§11</a>). Ver <code>../janus/specs/00-brief.md</code> (escopo) e <code>../janus/specs/04-contracts.md</code> (todos os endpoints, status e corpos) para o contrato completo.</div>
@@ -586,9 +589,9 @@ PATCH /v1/api-keys/:id                 { "name": "novo nome", "audience": "crazy
     },
     {
      "n": 3,
-     "from": "back",
-     "to": "back",
-     "method": "guardar",
+     "from": "janus",
+     "to": "janus",
+     "method": "e-mail",
      "path": "",
      "kind": "local"
     },
@@ -626,21 +629,13 @@ PATCH /v1/api-keys/:id                 { "name": "novo nome", "audience": "crazy
     {
      "n": 2,
      "from": "back",
-     "to": "back",
-     "method": "hash",
-     "path": "",
-     "kind": "local"
-    },
-    {
-     "n": 3,
-     "from": "back",
      "to": "janus",
      "method": "POST",
      "path": "/v1/invites/accept",
      "kind": "request"
     },
     {
-     "n": 4,
+     "n": 3,
      "from": "janus",
      "to": "back",
      "method": "200",
@@ -649,7 +644,25 @@ PATCH /v1/api-keys/:id                 { "name": "novo nome", "audience": "crazy
      "status": 200
     },
     {
+     "n": 4,
+     "from": "janus",
+     "to": "back",
+     "method": "401",
+     "path": "",
+     "kind": "response",
+     "status": 401,
+     "branch": "falha"
+    },
+    {
      "n": 5,
+     "from": "back",
+     "to": "janus",
+     "method": "GET",
+     "path": "/v1/users/:id",
+     "kind": "request"
+    },
+    {
+     "n": 6,
      "from": "back",
      "to": "back",
      "method": "Profile",
@@ -657,7 +670,7 @@ PATCH /v1/api-keys/:id                 { "name": "novo nome", "audience": "crazy
      "kind": "local"
     },
     {
-     "n": 6,
+     "n": 7,
      "from": "back",
      "to": "janus",
      "method": "POST",
@@ -665,7 +678,7 @@ PATCH /v1/api-keys/:id                 { "name": "novo nome", "audience": "crazy
      "kind": "request"
     },
     {
-     "n": 7,
+     "n": 8,
      "from": "back",
      "to": "browser",
      "method": "200",
@@ -719,7 +732,7 @@ PATCH /v1/api-keys/:id                 { "name": "novo nome", "audience": "crazy
      "n": 3,
      "from": "janus",
      "to": "janus",
-     "method": "log",
+     "method": "e-mail",
      "path": "",
      "kind": "local"
     },
@@ -748,7 +761,7 @@ PATCH /v1/api-keys/:id                 { "name": "novo nome", "audience": "crazy
      "path": "",
      "kind": "response",
      "status": 401,
-     "branch": "bloqueio"
+     "branch": "falha"
     }
    ]
   },

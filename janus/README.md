@@ -14,6 +14,10 @@ exatamente o padrão usado na integração de referência **crazy-back + crazy-f
 > `../janus/specs/00-brief.md` (escopo) e `../janus/specs/04-contracts.md` (todos os
 > endpoints, status e corpos) para o contrato completo.
 
+## Pagina Documentacao
+
+{URL e referencia rapida}
+
 ## Sumário
 
 1. [Arquitetura da integração](#1-arquitetura-da-integração)
@@ -60,13 +64,13 @@ seu próprio backend, que é quem:
 |---|---|---|
 | `crazy-front` | `../crazy-front` | só chama `/api/*` do `crazy-back` |
 | `crazy-back` | `../crazy-back` | chama o Janus, guarda `Profile{role}` local |
-| `janus` | `../janus` | identidade + JWT, nenhuma role |
+| `janus` | `../janus-mailer` (branch `Mailer-service`) | identidade + JWT + envio de e-mail, nenhuma role |
 
 ---
 
 ## 2. Configuração e segredos
 
-Seu backend precisa de três variáveis (ver `crazy-back/internal/config/config.go`):
+Seu backend precisa destas variáveis (ver `crazy-back/internal/config/config.go`):
 
 | Variável | Exemplo | Uso |
 |---|---|---|
@@ -79,7 +83,27 @@ O Janus precisa ter, no seu próprio `.env`/ambiente:
 ```env
 JWT_SECRET=<mesmo segredo usado acima — 45+ chars>
 SERVICE_KEYS=chave-do-seu-produto-45+chars,chave-anterior-para-rotacao-45+chars
+
+# E-mail (o Janus é quem envia — seu backend só manda assunto e texto)
+MAILER_STUB=false                      # true = só loga o e-mail no console (dev)
+APP_BASE_URL=https://app.seuproduto.com # URL do SEU front: os links dos e-mails são montados com ela
+SMTP_HOST=smtp.gmail.com
+SMTP_PORT=587                          # STARTTLS
+SMTP_USER=conta@seudominio.com         # e-mail completo (Gmail: use "senha de app")
+SMTP_PASS=xxxx xxxx xxxx xxxx
+MAIL_FROM_NAME=SeuProduto
+MAIL_FROM_EMAIL=conta@seudominio.com
 ```
+
+`APP_BASE_URL`, `SMTP_HOST`, `SMTP_USER`, `SMTP_PASS` e `MAIL_FROM_EMAIL` são
+obrigatórios quando `MAILER_STUB=false` (o Janus não sobe sem eles). Opcionais: `MAILER_WORKER_INTERVAL`
+(padrão `2s`) e `MAILER_MAX_ATTEMPTS` (padrão `5`).
+
+**Se o Janus roda em docker compose**, o `docker-compose.yml` precisa repassar essas
+variáveis ao container (listar `MAILER_STUB`, `SMTP_*`, `MAIL_FROM_*`, `APP_BASE_URL`,
+`MAILER_*` em `environment:`) — o compose só repassa o que está listado. A tabela
+`mail_outbox` vem de `migrations/002_mail_outbox.sql`; em um volume de Postgres que já
+existia antes, aplique essa migration à mão.
 
 **Mínimo de 45 caracteres** para o `JWT_SECRET` e **para cada** chave de `SERVICE_KEYS`: sem
 `DEV_ENV=true`, o Janus recusa iniciar com segredo menor (e com `SERVICE_KEYS`
@@ -323,6 +347,8 @@ gravado não tem espaços nas pontas. A mesma regra vale no `PATCH /v1/users/:id
 no endpoint de criação do seu próprio backend — valide/apare lá também, antes de chamar o
 Janus (`crazy-back/features/admin/handler.go:CreateUser` faz isso).
 
+`cpf`, se enviado, precisa ter 11 dígitos ou o formato `000.000.000-00`; outro formato → `400 {"error":"cpf invalid"}` (vale também no `PATCH`). Vazio conta como não informado.
+
 `password` é opcional aqui — sem ela o usuário fica sem `password_hash` (útil pro fluxo
 de invite: cria-se o usuário sem senha, e só o accept do invite define a senha). Se vier,
 precisa ter **8+ caracteres** (`400 {"error":"password must be at least 8 characters"}`).
@@ -424,11 +450,14 @@ Resumo:
 
 ---
 
-## 7. Convite por magic link
+## 7. Convite por e-mail
 
 Fluxo completo pra convidar alguém que ainda não tem conta (implementado em
 `crazy-back/features/admin/handler.go:CreateInvite` +
 `crazy-back/features/invite/handler.go`).
+
+**Quem faz o quê:** o **texto** do e-mail é do seu produto; o **envio** é do Janus
+(outbox + worker SMTP). O Janus gera o token, monta o link e substitui `{{link}}` no corpo.
 
 ### 7.1 — Seu backend cria o convite
 
@@ -453,10 +482,9 @@ os anteriores.
 Resposta `201` (com `MAILER_STUB=true`, o padrão em dev):
 ```json
 {
-  "message": "invite sent",
   "email": "novo@example.com",
-  "token": "a1b2c3...",
-  "expires_at": "2026-09-24T16:17:21Z"
+  "subject": "Você foi convidado para o Crazy",
+  "body": "Olá,\n\nPara ativar sua conta acesse:\n\n{{link}}\n\nO convite vale por 7 dias.\n"
 }
 ```
 
@@ -478,7 +506,8 @@ Seu backend deve:
 
 ### 7.2 — O convidado aceita (endpoint público, sem auth)
 
-Seu backend expõe um endpoint público (sem JWT, sem service key) que:
+O convidado abre o link do e-mail (`<front>/invite?token=…`), define nome e senha, e o
+front chama um endpoint público (sem JWT, sem service key) do seu backend:
 
 ```
 POST /api/invite/accept   (seu backend, público)
@@ -497,7 +526,7 @@ Internamente ele:
    ```json
    { "token": "a1b2c3...", "password": "novaSenha123", "nome": "Nome Completo" }
    ```
-   Resposta: `{ "message": "account activated", "user_id": "<uuid>" }`. Esse endpoint é
+   Resposta: `{ "message": "account activated", "user_id": "<uuid>" }`. Endpoint
    **público no Janus também** (rate-limited) — o token opaco É a autenticação.
    `password` precisa ter 8+ caracteres; `nome` é opcional (vazio → o Janus usa o e-mail
    do convite). Erros: `401 invalid or expired invite` (token desconhecido, usado ou
@@ -521,8 +550,9 @@ Regras do Janus que valem a pena saber (`../janus/specs/03-features/feature-user
 
 ## 8. Magic link de login (usuário já existente)
 
-Diferente do invite (que é pra criar conta), isto é "esqueci minha senha mas quero só
-entrar" / passwordless login pra quem **já tem conta ativa**.
+Diferente do invite (que é pra criar conta), isto é login sem senha pra quem **já tem
+conta ativa e com senha definida**. Agora também é **chamada de backend**: exige service
+key e o front **não** pode chamar o Janus direto — seu backend expõe a rota e repassa.
 
 O **frontend não chama** o Janus aqui: ele pede ao seu backend, que faz o pedido com a
 **service key** e manda o texto do e-mail.
