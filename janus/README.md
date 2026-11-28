@@ -9,8 +9,10 @@ exatamente o padrão usado na integração de referência **crazy-back + crazy-f
 
 > **Regra de ouro do Janus:** ele só prova identidade (`sub` = UUID do usuário) e
 > emite JWT. **Não tem roles, não tem RBAC, não redireciona nada.** Papéis, permissões e
-> qualquer dado de produto vivem **no seu backend**, nunca aqui. Ver
-> `../janus/AUTH-MVP.md` §1 para o contrato de produto completo.
+> qualquer dado de produto vivem **no seu backend**, nunca aqui. Também guarda e verifica
+> **API keys** de sistemas terceiros — e de novo devolve só identidade (§11). Ver
+> `../janus/specs/00-brief.md` (escopo) e `../janus/specs/04-contracts.md` (todos os
+> endpoints, status e corpos) para o contrato completo.
 
 ## Sumário
 
@@ -24,8 +26,9 @@ exatamente o padrão usado na integração de referência **crazy-back + crazy-f
 8. [Magic link de login (usuário já existente)](#8-magic-link-de-login-usuário-já-existente)
 9. [Recuperação de senha](#9-recuperação-de-senha)
 10. [2FA (opcional)](#10-2fa-opcional)
-11. [Erros, rate limit e lockout](#11-erros-rate-limit-e-lockout)
-12. [Checklist de integração](#12-checklist-de-integração)
+11. [API keys (sistemas terceiros chamando o seu backend)](#11-api-keys-sistemas-terceiros-chamando-o-seu-backend)
+12. [Erros, rate limit e lockout](#12-erros-rate-limit-e-lockout)
+13. [Checklist de integração](#13-checklist-de-integração)
 
 ---
 
@@ -46,7 +49,10 @@ seu próprio backend, que é quem:
 - guarda a **service key** do Janus (ela nunca chega ao browser);
 - guarda **roles e qualquer dado de produto** numa tabela local, indexada pelo `sub`
   (UUID) do usuário;
-- valida o JWT localmente (sem chamar o Janus a cada request — ver §4).
+- valida o JWT localmente (sem chamar o Janus a cada request — ver §4);
+- manda o texto dos e-mails (convite, magic link, recuperação) — o Janus não tem copy de
+  produto (§7–§9);
+- se tiver integrações de terceiros, verifica as API keys delas no Janus (§11).
 
 É exatamente assim que o `crazy-back` está montado:
 
@@ -66,7 +72,7 @@ Seu backend precisa de três variáveis (ver `crazy-back/internal/config/config.
 |---|---|---|
 | `JWT_SECRET` | mesmo valor do Janus | validar o JWT localmente (HS256) |
 | `JANUS_URL` | `http://localhost:8080` | base URL para as chamadas HTTP |
-| `JANUS_SERVICE_KEY` | uma das `SERVICE_KEYS` do Janus | CRUD de usuários e invites |
+| `JANUS_SERVICE_KEY` | uma das `SERVICE_KEYS` do Janus | CRUD de usuários, convites, pedidos de magic link e de recuperação, API keys |
 
 O Janus precisa ter, no seu próprio `.env`/ambiente:
 
@@ -91,6 +97,31 @@ O `crazy-back` aplica a mesma regra ao próprio ambiente
 Nunca gere uma service key própria fora dessa env — o Janus valida por
 comparação de tempo constante contra essa lista (`internal/middleware/auth.go` do
 Janus, `ServiceKeyAuth()`).
+
+### E-mail (convite, magic link, recuperação)
+
+O Janus entrega os e-mails por uma fila (`mail_outbox`) gravada na mesma transação que cria
+o token. O **texto** vem do seu backend (`subject` + `body`, ver §7–§9); o Janus só troca o
+`{{link}}` do `body` pela URL com o token. Variáveis no ambiente do Janus
+(`../janus/specs/03-features/feature-mailer.md`, README do Janus):
+
+| Variável | Padrão | Uso |
+|---|---|---|
+| `MAILER_STUB` | `true` | `true`: o e-mail só vai para o log do Janus (`[MAILER STUB]`). `false`: entrega de verdade, por worker |
+| `MAILER_PROVIDER` | `smtp` | `smtp` (`SMTP_HOST`/`SMTP_PORT`/`SMTP_USER`/`SMTP_PASS`) ou `sendpulse` (`SENDPULSE_USER_ID`/`SENDPULSE_SECRET`, HTTPS — use quando a porta SMTP do host estiver bloqueada) |
+| `MAIL_FROM_EMAIL` / `MAIL_FROM_NAME` | — / `Janus` | remetente (com SendPulse, precisa ser um remetente verificado lá) |
+| `APP_BASE_URL` | — (`http://localhost` se vazio) | base dos links dos e-mails |
+| `MAILER_WORKER_INTERVAL` / `MAILER_MAX_ATTEMPTS` | `2s` / `5` | ritmo e tentativas do worker |
+
+Sem `DEV_ENV=true`, `MAILER_STUB=false` exige as credenciais do provedor, `MAIL_FROM_EMAIL`
+e `APP_BASE_URL`, ou o Janus não inicia.
+
+Os links que o Janus monta são **fixos**: `{APP_BASE_URL}/invite?token=…`,
+`{APP_BASE_URL}/magic-link?token=…` e `{APP_BASE_URL}/password/reset?token=…`. Aponte
+`APP_BASE_URL` para o **seu frontend** e tenha nele essas três rotas: cada uma lê o
+`token` da URL e chama o seu backend. Como há um `APP_BASE_URL` por instância do Janus,
+produtos que precisem de domínios diferentes nos links precisam de instâncias separadas
+(ou de um redirecionamento no domínio comum).
 
 ---
 
@@ -161,7 +192,7 @@ produto:
 - O refresh de usuário desabilitado responde `401 invalid refresh token` (antes:
   `account disabled`).
 
-Contrato original: `janus/AUTH-MVP.md` §7, "Login — falha de autenticação é uma só".
+Contrato: `../janus/specs/03-features/feature-auth.md` e `../janus/specs/04-contracts.md`.
 
 ### Refresh
 
@@ -173,7 +204,10 @@ POST /api/auth/refresh  →  POST /v1/auth/refresh
 ```
 Resposta: novo par `access_token`/`refresh_token` (rotação automática — o antigo é
 invalidado; reapresentá-lo depois disso é tratado como reuse e revoga a família inteira
-de refresh tokens daquele usuário). Repasse 1:1, sem lógica extra.
+de refresh tokens daquele usuário). Repasse 1:1, sem lógica extra. Erros:
+`401 invalid refresh token` (inválido, reutilizado ou de usuário desabilitado) e
+`401 refresh token expired` (passou de `REFRESH_TOKEN_TTL`, padrão 14 dias) — nos dois, o
+front manda o usuário para o login.
 
 ### Logout
 
@@ -214,7 +248,7 @@ token, err := jwt.ParseWithClaims(tokenString, &Claims{}, func(token *jwt.Token)
 // claims.Subject == o UUID do usuário (o "sub" do JWT)
 ```
 
-Claims do access token (fechado, não muda — ver `AUTH-MVP.md` §3):
+Claims do access token (fechado, não muda — ver `../janus/specs/03-features/feature-auth.md`):
 
 | Claim | Sempre presente | Notas |
 |---|---|---|
@@ -290,7 +324,9 @@ no endpoint de criação do seu próprio backend — valide/apare lá também, a
 Janus (`crazy-back/features/admin/handler.go:CreateUser` faz isso).
 
 `password` é opcional aqui — sem ela o usuário fica sem `password_hash` (útil pro fluxo
-de invite: cria-se o usuário sem senha, e só o accept do invite define a senha).
+de invite: cria-se o usuário sem senha, e só o accept do invite define a senha). Se vier,
+precisa ter **8+ caracteres** (`400 {"error":"password must be at least 8 characters"}`).
+`cpf` aceita 11 dígitos ou `000.000.000-00`. E-mail já cadastrado → `409 email already exists`.
 Resposta `201`:
 ```json
 { "id": "<uuid>", "email": "...", "nome": "...", "created_at": "..." }
@@ -311,7 +347,8 @@ Uma página além da última volta vazia (`users: []`).
 
 ```json
 {
-  "users": [ { "id": "...", "email": "...", "nome": "..." } ],
+  "users": [ { "id": "...", "email": "...", "nome": "...", "telefone": "...", "cpf": "...",
+               "2fa_enabled": false, "created_at": "...", "updated_at": "...", "disabled_at": null } ],
   "page": 1,
   "page_size": 100,
   "total": 250,
@@ -400,10 +437,20 @@ POST /v1/invites
 Authorization: Bearer <service_key>
 ```
 ```json
-{ "email": "novo@example.com" }
+{
+  "email": "novo@example.com",
+  "subject": "Convite para o Produto",
+  "body": "Olá!\n\nVocê foi convidado. Crie sua senha aqui: {{link}}\n"
+}
 ```
 
-Resposta (com `MAILER_STUB=true`, o padrão em dev):
+`subject` (até 200 caracteres) e `body` (até 10 000) são **obrigatórios** e são o texto do
+seu produto — o Janus não tem copy própria. O `body` **precisa** conter `{{link}}`: o Janus
+troca pelo link `{APP_BASE_URL}/invite?token=…` (§2). Sem o placeholder →
+`422 {"error":"body must contain {{link}}"}`. Um novo convite para o mesmo e-mail invalida
+os anteriores.
+
+Resposta `201` (com `MAILER_STUB=true`, o padrão em dev):
 ```json
 {
   "message": "invite sent",
@@ -414,19 +461,20 @@ Resposta (com `MAILER_STUB=true`, o padrão em dev):
 ```
 
 `token`/`expires_at` só existem com `MAILER_STUB=true`. Com um mailer real
-(`MAILER_STUB=false`), o Janus entrega o convite por e-mail e **não** devolve o
-token — nesse caso seu backend não tem como montar o link sozinho; o e-mail enviado
-pelo Janus é quem carrega o link (ajuste o template de e-mail para apontar pro
-`accept_url` do seu produto, não pro Janus).
+(`MAILER_STUB=false`), a resposta é só `{"message":"invite sent","email":"..."}`: o
+convite entra na fila e o **e-mail do Janus** leva o link `{APP_BASE_URL}/invite?token=…`
+ao convidado. Nunca dependa do campo `token` em produção.
 
 Seu backend deve:
-1. guardar localmente `{ email, role escolhida, hash do token, expires_at }` — o
-   Janus só guarda o hash, guardar de novo localmente é o que permite ao seu
-   backend saber **qual role** aplicar quando o convite for aceito (o Janus não
-   tem esse conceito). Ver `crazy-back/internal/models/models.go:Invite` +
-   `HashInviteToken` (SHA-256 simples, calculado no seu lado).
-2. montar o link: `<seu-frontend>/accept-invite?token=<token>`.
-3. mostrar/copiar esse link pro admin enviar (ou, com mailer real, nem chega a isso).
+1. guardar localmente `{ email, role escolhida, expires_at }` — é isso que permite ao
+   seu backend saber **qual role** aplicar quando o convite for aceito (o Janus não tem
+   esse conceito). Como em produção o token não volta, **indexe o convite local pelo
+   e-mail**, não pelo hash do token. (O `crazy-back` guarda também o hash do token —
+   `crazy-back/internal/models/models.go:Invite` + `HashInviteToken` — o que só funciona
+   com `MAILER_STUB=true`.)
+2. ter no frontend a rota `/invite` (a que o link do e-mail abre), que lê o `token` da
+   URL e mostra o formulário de senha.
+3. em dev (`MAILER_STUB=true`), pode montar e mostrar o mesmo link para o admin copiar.
 
 ### 7.2 — O convidado aceita (endpoint público, sem auth)
 
@@ -440,8 +488,8 @@ POST /api/invite/accept   (seu backend, público)
 ```
 
 Internamente ele:
-1. recalcula o hash do `token` recebido e busca o convite local por esse hash —
-   confere se já foi usado / expirou **antes** de gastar uma chamada no Janus;
+1. (opcional) confere o convite local — já usado / expirado — **antes** de gastar uma
+   chamada no Janus;
 2. chama `POST /v1/invites/accept` no Janus:
    ```
    POST /v1/invites/accept
@@ -451,17 +499,22 @@ Internamente ele:
    ```
    Resposta: `{ "message": "account activated", "user_id": "<uuid>" }`. Esse endpoint é
    **público no Janus também** (rate-limited) — o token opaco É a autenticação.
-3. cria o `Profile` local (`id = user_id`, `role` = a que foi escolhida no passo 7.1),
-   gera qualquer dado inicial do seu produto;
+   `password` precisa ter 8+ caracteres; `nome` é opcional (vazio → o Janus usa o e-mail
+   do convite). Erros: `401 invalid or expired invite` (token desconhecido, usado ou
+   expirado), `409 account already exists` (o e-mail já tem conta **com senha**),
+   `400 invalid request`.
+3. descobre o convite local pelo `user_id` → e-mail (`GET /v1/users/:id`) e cria o
+   `Profile` local (`id = user_id`, `role` = a que foi escolhida no passo 7.1), gera
+   qualquer dado inicial do seu produto;
 4. marca o convite local como aceito;
 5. (opcional, mas é o que o `crazy-back` faz) já loga o usuário: chama
    `POST /v1/auth/login` com o e-mail + a senha que ele acabou de definir, e devolve os
-   tokens pro frontend — assim o convidado já cai logado, sem precisar digitar a senha
-   de novo.
+   tokens pro frontend — o accept do Janus **não** loga ninguém sozinho.
 
-Regras do Janus que valem a pena saber (`AUTH-MVP.md` §7 "Invite"):
-- Token amarra o e-mail: aceitar com outro e-mail é rejeitado.
-- Um novo invite pro mesmo e-mail invalida os invites anteriores desse e-mail.
+Regras do Janus que valem a pena saber (`../janus/specs/03-features/feature-users.md`):
+- O token é de uso único; um novo invite pro mesmo e-mail invalida os anteriores.
+- Se o e-mail ainda não tem conta, o accept cria; se tem conta **sem senha** (criada pelo
+  CRUD sem `password`), o accept define a senha e o `nome`; se já tem senha → `409`.
 - Convite não é signup aberto: só quem tem o token entra.
 
 ---
@@ -471,55 +524,82 @@ Regras do Janus que valem a pena saber (`AUTH-MVP.md` §7 "Invite"):
 Diferente do invite (que é pra criar conta), isto é "esqueci minha senha mas quero só
 entrar" / passwordless login pra quem **já tem conta ativa**.
 
+O **frontend não chama** o Janus aqui: ele pede ao seu backend, que faz o pedido com a
+**service key** e manda o texto do e-mail.
+
 ```
 POST /v1/auth/magic-link
+Authorization: Bearer <service_key>
 ```
 ```json
-{ "email": "user@example.com" }
+{
+  "email": "user@example.com",
+  "subject": "Seu link de acesso",
+  "body": "Entre no Produto por este link: {{link}}\n"
+}
 ```
-Resposta **sempre genérica** (não revela se o e-mail existe):
+Mesmas regras de `subject`/`body` do convite (§7.1): sem `{{link}}` →
+`422 {"error":"body must contain {{link}}"}`. Com o corpo válido, a resposta é **sempre
+genérica** (não revela se o e-mail existe, se está desativado ou se ainda não tem senha):
 ```json
 { "message": "if the email exists, a magic link will be sent" }
 ```
 
-Com `MAILER_STUB=true` o token vai só pro **log do container** do Janus (não tem
-retorno de token na API pra esse endpoint — diferente do invite, aqui não há service key
-na chamada, então liberar o token na resposta seria um risco real de enumeração). Para
-usar isso de verdade em dev, leia o log do Janus (`docker compose logs -f app`) ou
-implemente um mailer real antes de habilitar esse fluxo pro usuário final.
+O link do e-mail é `{APP_BASE_URL}/magic-link?token=…`. A resposta **nunca** traz o token.
+Com `MAILER_STUB=true` o e-mail inteiro (com o link) vai só pro **log** do Janus
+(`docker compose logs -f app`, linha `[MAILER STUB]`); com `MAILER_STUB=false` ele é entregue.
+
+A rota `/magic-link` do seu frontend lê o `token` e manda pro seu backend, que repassa:
 
 ```
-POST /v1/auth/magic-link/consume
+POST /v1/auth/magic-link/consume    (público, rate-limited)
 ```
 ```json
 { "token": "a1b2c3..." }
 ```
 Resposta: mesmo shape do login (`access_token`/`refresh_token`/...), ou o desafio de 2FA
-se `2fa_enabled`. Bloqueado (401) se o usuário ainda não tiver senha definida (convite
-não aceito) — evita conta zumbi.
+se `2fa_enabled`. Token desconhecido, usado, expirado ou de conta desativada →
+`401 {"error":"invalid or expired token"}`. Magic link nunca cria conta: quem só foi
+convidado e ainda não definiu senha nem recebe o link — evita conta zumbi.
 
 ---
 
 ## 9. Recuperação de senha
 
-```
-POST /v1/password/forgot
-```
-```json
-{ "email": "user@example.com" }
-```
-Resposta sempre genérica (mesma lógica anti-enumeração do magic-link). Token só no log
-(`MAILER_STUB=true`) — não volta na API.
+Como no magic link, o pedido sai do **seu backend**, com service key e o texto do e-mail:
 
 ```
-POST /v1/password/reset
+POST /v1/password/forgot
+Authorization: Bearer <service_key>
+```
+```json
+{
+  "email": "user@example.com",
+  "subject": "Redefinição de senha",
+  "body": "Para criar uma nova senha, abra: {{link}}\n"
+}
+```
+Sem `{{link}}` → `422`. Com o corpo válido, resposta sempre genérica (mesma lógica
+anti-enumeração do magic link):
+```json
+{ "message": "if the email exists, a recovery link will be sent" }
+```
+O link é `{APP_BASE_URL}/password/reset?token=…` (validade `RECOVER_TTL`, padrão 1 h). O
+token não volta na API — com `MAILER_STUB=true` ele está só no log do Janus.
+
+A rota `/password/reset` do seu frontend lê o `token`, pede a senha nova e o seu backend
+repassa:
+
+```
+POST /v1/password/reset    (público, rate-limited)
 ```
 ```json
 { "token": "a1b2c3...", "new_password": "novaSenha123" }
 ```
+`new_password` precisa de 8+ caracteres. Sucesso: `200 {"message":"password reset
+successful"}`; token inválido/expirado → `401 {"error":"invalid or expired token"}`.
 Troca a senha, consome o token, **revoga todas as famílias de refresh token** do
-usuário (força novo login em todo lugar). Seu backend não precisa fazer nada além de
-repassar essas duas chamadas — não há role/Profile envolvido aqui.
+usuário (força novo login em todo lugar). Não há role/Profile envolvido aqui.
 
 ---
 
@@ -546,7 +626,197 @@ Nada disso toca em `Profile`/role — é inteiramente gerenciado pelo janus.
 
 ---
 
-## 11. Erros, rate limit e lockout
+## 11. API keys (sistemas terceiros chamando o seu backend)
+
+Quando um **sistema terceiro** (ERP de um cliente, script, outra empresa) precisa chamar a
+API do **seu produto** sem um usuário logado no navegador, ele usa uma **API key**. O Janus
+guarda e verifica a chave; **quem autoriza é o seu backend**. Fonte:
+`../janus/specs/03-features/feature-apikeys.md` e `../janus/features/apikeys/`.
+
+```
+┌──────────────────┐  Bearer jns_…  ┌──────────────────┐  verify + service key  ┌────────┐
+│ sistema terceiro │───────────────▶│ seu backend      │───────────────────────▶│ Janus  │
+│ (internet)       │◀───────────────│ (autoriza)       │◀───────────────────────│        │
+└──────────────────┘     dados      └──────────────────┘  identidade, sem roles └────────┘
+```
+
+Regras que não mudam:
+
+- **O terceiro nunca fala com o Janus.** Todas as rotas `/v1/api-keys*` exigem a
+  **service key** (`ServiceKeyAuth()`), então só o seu backend as chama.
+- **Identidade, nunca permissão.** O verify devolve `key_id`, `owner_user_id` e
+  `audience` — sem escopos nem roles. O que a chave pode ver é decisão do seu produto
+  (por exemplo, a partir do `Profile` do dono).
+- Não confunda com a service key: a **service key** é a confiança produto ↔ Janus; a
+  **API key** é a confiança terceiro ↔ seu produto.
+- Sem variável de ambiente nova e sem rate limit nesse grupo.
+
+### Conceitos
+
+| Campo | O que é |
+|---|---|
+| `key` | a chave crua: `jns_` + 64 hex. **Aparece uma única vez**, no `201` do create. O Janus guarda só o SHA-256 |
+| `owner_user_id` | UUID do usuário dono (precisa existir e estar ativo). A chave age **em nome** dele |
+| `audience` | texto (1–100) que amarra a chave a um produto/uso, ex. `"crazy-api"`. O verify só aceita a chave com a mesma `audience` |
+| `audience_type` | por enquanto só `"text"` (reservado para um 2º tipo de verificação) |
+| `expires_at` | `null` = nunca expira; senão `now + expires_in_days` (1–365) |
+| `name` | rótulo livre (até 100). **Único campo editável** |
+| `revoked_at` | preenchido pelo revoke. Revogação vale na hora no próximo verify |
+
+Projeção `api_key` (o que list/revoke/rename devolvem — nunca a chave crua nem o hash):
+
+```json
+{
+  "id": "<uuid>",
+  "owner_user_id": "<uuid>",
+  "name": "ERP do cliente X",
+  "audience": "crazy-api",
+  "audience_type": "text",
+  "expires_at": "2027-11-27T12:00:00Z",
+  "revoked_at": null,
+  "created_at": "2026-11-27T12:00:00Z"
+}
+```
+
+### 11.1 — Emitir uma chave
+
+Seu produto expõe uma tela (para o admin ou o próprio usuário) que chama o seu backend, e
+ele chama o Janus:
+
+```
+POST /v1/api-keys
+Authorization: Bearer <service_key>
+```
+```json
+{
+  "owner_user_id": "<uuid do dono>",
+  "audience": "crazy-api",
+  "expires_in_days": 90,
+  "name": "ERP do cliente X"
+}
+```
+Resposta `201`:
+```json
+{
+  "key": "jns_3f9c…<64 hex>",
+  "api_key": { "id": "<uuid>", "owner_user_id": "<uuid>", "name": "ERP do cliente X",
+               "audience": "crazy-api", "audience_type": "text",
+               "expires_at": "2027-02-25T12:00:00Z", "revoked_at": null,
+               "created_at": "2026-11-27T12:00:00Z" }
+}
+```
+
+- Mostre a `key` **uma vez** para quem pediu copiar, e descarte. Não guarde nem logue a
+  chave crua no seu banco — se perderem, emite-se outra.
+- `audience_type` e `name` são opcionais; `expires_in_days` ausente/`null` = sem validade.
+- Não há idempotência: duas chamadas criam duas chaves.
+- Erros (todos `400`): `invalid request` (JSON ruim, `owner_user_id`/`audience` faltando,
+  `audience` ou `name` > 100), `invalid owner` (não é UUID, não existe ou está desativado),
+  `invalid audience_type`, `expires_in_days must be between 1 and 365`.
+- Quem pode emitir chave em nome de quem é regra **do seu produto**: confira no seu backend
+  antes de chamar o Janus (o Janus só valida que o dono existe e está ativo).
+
+### 11.2 — Verificar a chave em cada chamada do terceiro
+
+O terceiro chama o seu backend com o mesmo header de sempre:
+`Authorization: Bearer jns_…`. O **prefixo** decide o caminho no seu middleware:
+
+| Prefixo do bearer | Credencial | Como validar |
+|---|---|---|
+| `jns_` | API key | `POST /v1/api-keys/verify` no Janus (com cache curto) |
+| `eyJ` | JWT de usuário | localmente, HS256 + `exp` (§4) — sem chamar o Janus |
+
+```
+POST /v1/api-keys/verify
+Authorization: Bearer <service_key>
+```
+```json
+{ "key": "jns_3f9c…", "audience": "crazy-api" }
+```
+Válida → `200`:
+```json
+{ "valid": true, "key_id": "<uuid>", "owner_user_id": "<uuid>", "audience": "crazy-api" }
+```
+Inválida → **sempre o mesmo** `401 {"error":"invalid api key"}`: sem prefixo `jns_`,
+desconhecida, revogada, expirada, dono desativado ou `audience` diferente. Não tente
+distinguir o motivo, e devolva ao terceiro também um `401` genérico.
+
+O verify é só leitura (um SHA-256 + um `SELECT` indexado), mas é um round-trip a cada
+chamada. Padrão recomendado (`../janus/Janus API Key.md`):
+
+- **Cache curto (30–60 s)** do resultado do verify, indexado pelo **SHA-256 da chave**
+  (nunca pela chave crua). Revogação passa a valer em até esse TTL.
+- **Falhar fechado:** se o Janus não responder e não houver cache, devolva `503` —
+  nunca libere por padrão.
+- Os dois caminhos viram o mesmo "principal" antes do handler, e cada rota decide se
+  aceita só usuário, só API key ou os dois:
+
+```go
+// seu middleware (Go/Gin) — esboço
+type Principal struct {
+    Tipo        string // "user" | "api_key"
+    ID          string // sub do JWT ou key_id
+    OwnerUserID string // o próprio sub, ou o dono da chave
+}
+
+func Auth(cfg *config.Config, janus *janus.Client) gin.HandlerFunc {
+    return func(c *gin.Context) {
+        raw := strings.TrimPrefix(c.GetHeader("Authorization"), "Bearer ")
+        switch {
+        case strings.HasPrefix(raw, "jns_"):
+            v, err := janus.VerifyAPIKey(c, raw, "crazy-api") // cache 30–60s por sha256(raw)
+            if errors.Is(err, janus.ErrInvalidAPIKey) {
+                c.AbortWithStatusJSON(401, gin.H{"error": "invalid api key"}); return
+            }
+            if err != nil { // Janus fora e sem cache: falha fechada
+                c.AbortWithStatusJSON(503, gin.H{"error": "identity service unavailable"}); return
+            }
+            c.Set("principal", Principal{"api_key", v.KeyID, v.OwnerUserID})
+        default:
+            claims, err := parseJWT(raw, cfg.JWTSecret) // §4
+            if err != nil {
+                c.AbortWithStatusJSON(401, gin.H{"error": "invalid token"}); return
+            }
+            c.Set("principal", Principal{"user", claims.Subject, claims.Subject})
+        }
+        c.Next()
+    }
+}
+```
+
+Depois disso, a autorização é toda sua: carregue o `Profile` de `OwnerUserID` (ativo? qual
+role?) e decida o que a chave pode fazer. Lembre que a chave age **em nome** do dono, não
+**como** ele — é comum restringir rotas sensíveis (trocar senha, emitir outras chaves) a
+`Tipo == "user"`.
+
+### 11.3 — Listar, renomear e revogar
+
+```
+GET   /v1/api-keys?owner_user_id=<uuid>&audience=crazy-api
+POST  /v1/api-keys/:id/revoke          { "audience": "crazy-api" }   (body opcional)
+PATCH /v1/api-keys/:id                 { "name": "novo nome", "audience": "crazy-api" }
+```
+(todas com `Authorization: Bearer <service_key>`)
+
+- **Listar:** filtros opcionais, combinados com E, por igualdade exata. Inclui chaves
+  revogadas e expiradas (mostre o estado na sua tela). Ordem: mais recentes primeiro.
+  `200 {"api_keys":[…]}` (`[]` quando vazio, sem paginação). `owner_user_id` que não é
+  UUID → `400 invalid request`.
+- **Revogar:** `200 {"api_key":{…}}` com `revoked_at` preenchido. **Idempotente**:
+  repetir mantém o `revoked_at` original. A `audience` no corpo restringe a busca —
+  mande sempre a do seu produto, para um produto nunca revogar chave de outro. Id
+  inexistente, não-UUID ou de outra `audience` → `404 api key not found`.
+- **Renomear:** só `name` muda (`null` ou só espaços → sem nome). Qualquer outro campo —
+  mesmo `null` — → `400 only name is editable`; corpo vazio → `400 invalid request`.
+  `audience` só restringe a busca, como no revoke. Chaves revogadas/expiradas também podem
+  ser renomeadas.
+- **Mudar validade, dono ou audience = revogar + emitir outra.** Não há DELETE.
+- Desativar o dono (`PATCH /v1/users/:id {"disabled_at":…}`) invalida **todas** as chaves
+  dele no próximo verify, sem revogá-las uma a uma.
+
+---
+
+## 12. Erros, rate limit e lockout
 
 - Erros do Janus vêm como `{"error": "mensagem"}` com o status HTTP apropriado
   (400/401/403/404/409/429/500). Repasse o `error` pro seu frontend quando fizer proxy
@@ -565,10 +835,34 @@ Nada disso toca em `Profile`/role — é inteiramente gerenciado pelo janus.
 - Lockout de conta (`LOCKOUT_THRESHOLD`/`LOCKOUT_DURATION`) é por conta+IP, também em
   memória — mesmo caveat de multi-réplica do rate limit (ver README do Janus,
   seção "Security Notes").
+- Rotas com rate limit: `/v1/auth/*` (inclui `2fa/verify`), `/v1/password/*` e
+  `POST /v1/invites/accept`. CRUD de usuários, `POST /v1/invites` e `/v1/api-keys*` não têm.
+- E-mails: `422 {"error":"body must contain {{link}}"}` quando o `body` de convite, magic
+  link ou recuperação não tem o placeholder — é bug do seu backend, não do usuário.
+- API keys: `401 {"error":"invalid api key"}` para qualquer chave inválida (§11.2);
+  `404 {"error":"api key not found"}` em revoke/rename; `400 {"error":"only name is
+  editable"}` no rename.
+- Service key errada → `401 {"error":"invalid service key"}`; sem header →
+  `401 missing authorization header`. Falha inesperada → `500 {"error":"internal error"}`.
+
+| Status | Corpo (`error`) | Quando |
+|---|---|---|
+| `401` | `invalid credentials` | toda falha de login |
+| `401` | `invalid refresh token` / `refresh token expired` | refresh inválido, reutilizado, de usuário desabilitado, ou expirado |
+| `401` | `invalid token` | JWT inválido ou `Profile` inativo no seu produto |
+| `401` | `invalid or expired token` | magic link consume / password reset com token ruim |
+| `401` | `invalid or expired invite` | accept de convite com token ruim |
+| `401` | `invalid api key` | verify de API key (todo motivo) |
+| `401` | `invalid service key` | service key errada |
+| `404` | `api key not found` | revoke/rename de chave inexistente ou de outra `audience` |
+| `409` | `email already exists` / `account already exists` | CRUD/troca de e-mail / accept de conta que já tem senha |
+| `422` | `body must contain {{link}}` | convite, magic link ou recuperação sem `{{link}}` |
+| `429` | `account temporarily locked` | lockout de conta |
+| `429` | `rate limit exceeded` | rate limit por IP + rota |
 
 ---
 
-## 12. Checklist de integração
+## 13. Checklist de integração
 
 - [ ] `JWT_SECRET` idêntico nos dois lados, com 45+ caracteres; cada `SERVICE_KEY` também 45+.
 - [ ] `DEV_ENV` **não** definido (ou `false`) no Janus em produção.
@@ -584,8 +878,18 @@ Nada disso toca em `Profile`/role — é inteiramente gerenciado pelo janus.
       todas as falhas, inclusive `Profile.Active=false` — nunca `account disabled`.
 - [ ] Desativar usuário = desativar nos dois lados (Janus `disabled_at` + seu
       `Active=false`), sabendo que o access token já emitido some só quando expira.
-- [ ] Fluxo de invite guarda o hash do token localmente pra saber qual role aplicar no
-      accept (o Janus não tem esse conceito).
+- [ ] Fluxo de invite guarda localmente (por e-mail) qual role aplicar no accept (o Janus
+      não tem esse conceito) — sem depender do `token`, que não volta em produção.
+- [ ] `APP_BASE_URL` do Janus aponta pro seu frontend, que tem as rotas `/invite`,
+      `/magic-link` e `/password/reset` lendo `?token=`.
+- [ ] Convite, magic link e recuperação mandam `subject` + `body` com `{{link}}`, sempre
+      pelo seu backend com a service key (o front nunca chama esses endpoints do Janus).
+- [ ] Em produção, `MAILER_STUB=false` com provedor (`smtp` ou `sendpulse`),
+      `MAIL_FROM_EMAIL` e `APP_BASE_URL` configurados.
+- [ ] (Se usar API keys) a chave crua é mostrada uma vez e nunca gravada/logada; o
+      middleware separa `jns_` (verify no Janus, com cache curto por SHA-256 e falha
+      fechada em `503`) de `eyJ` (JWT local); o verify manda sempre a `audience` do seu
+      produto; a autorização da chave é decidida no seu backend.
 - [ ] Endpoint de accept-invite do seu backend é público (sem JWT) mas o resto do
       backend continua exigindo JWT válido.
 - [ ] Nenhum claim `roles`/`tenant` é esperado ou lido do JWT — role vem sempre do seu
@@ -597,25 +901,32 @@ Nada disso toca em `Profile`/role — é inteiramente gerenciado pelo janus.
 
 | Método | Rota | Auth | Uso típico no seu backend |
 |---|---|---|---|
-| GET | `/v1/health` | nenhuma | healthcheck |
+| GET | `/v1/health` (e `/health`) | nenhuma | healthcheck: `{"status":"ok","version":"…","database":"ok"\|"error"}` |
 | POST | `/v1/auth/login` | nenhuma | proxy direto |
 | POST | `/v1/auth/refresh` | nenhuma | proxy direto |
 | POST | `/v1/auth/logout` | Bearer access | proxy direto |
 | GET | `/v1/me` | Bearer access | opcional (você já tem o `sub` do seu próprio JWT parse) |
-| POST | `/v1/auth/magic-link` | nenhuma | proxy direto |
+| POST | `/v1/auth/magic-link` | Bearer service_key | seu backend manda `email` + `subject`/`body` com `{{link}}` |
 | POST | `/v1/auth/magic-link/consume` | nenhuma | proxy direto |
 | POST | `/v1/auth/2fa/verify` | nenhuma | proxy direto |
 | POST | `/v1/me/2fa/enable` | Bearer access | proxy direto |
 | POST | `/v1/me/2fa/disable` | Bearer access | proxy direto |
-| POST | `/v1/password/forgot` | nenhuma | proxy direto |
+| POST | `/v1/password/forgot` | Bearer service_key | seu backend manda `email` + `subject`/`body` com `{{link}}` |
 | POST | `/v1/password/reset` | nenhuma | proxy direto |
 | POST | `/v1/users` | Bearer service_key | + criar `Profile` local |
 | GET | `/v1/users?page=N` | Bearer service_key | listar (paginado, 100/pág) / achar por e-mail percorrendo as páginas |
 | GET | `/v1/users/:id` | Bearer service_key | detalhe |
 | PATCH | `/v1/users/:id` | Bearer service_key | + espelhar em `Profile` local |
-| POST | `/v1/invites` | Bearer service_key | + guardar invite local (role, hash) |
+| POST | `/v1/invites` | Bearer service_key | `email` + `subject`/`body` com `{{link}}`; + guardar invite local (e-mail, role) |
 | POST | `/v1/invites/accept` | nenhuma | + criar `Profile` local, marcar aceito |
+| POST | `/v1/api-keys` | Bearer service_key | emitir chave (crua só nesta resposta) |
+| GET | `/v1/api-keys?owner_user_id=&audience=` | Bearer service_key | listar chaves (metadados) |
+| POST | `/v1/api-keys/verify` | Bearer service_key | validar `jns_…` recebida de um terceiro |
+| POST | `/v1/api-keys/:id/revoke` | Bearer service_key | revogar (idempotente) |
+| PATCH | `/v1/api-keys/:id` | Bearer service_key | renomear (só `name`) |
 
 Exemplos completos, testados de ponta a ponta, estão no código de `crazy-back` — em
 especial `features/auth/`, `features/admin/`, `features/invite/` e
-`internal/janus/client.go` (o cliente HTTP que fala com o Janus).
+`internal/janus/client.go` (o cliente HTTP que fala com o Janus). Para API keys e para o
+`subject`/`body` dos e-mails, a fonte é o próprio Janus (`../janus/specs/04-contracts.md`
+e `../janus/INTEGRATION.md`).
