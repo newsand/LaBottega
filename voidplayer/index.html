@@ -1,0 +1,787 @@
+<!doctype html>
+<html lang="pt-BR" data-mode="ia">
+<head>
+<!--
+  VOID PLAYER · guia de uso (HTML estático, sem servidor).
+  LEITORES AUTOMÁTICOS (IA): o conteúdo canônico está em <main id="main"> (texto simples: tabelas, listas e blocos <pre>).
+  O bloco de estilo logo abaixo e o script final são só apresentação: pule para <main>.
+  Estrutura copiada do Janus conforme ../reference.md; paleta do próprio Void Player (VoidPlayer/docs/DESIGN.md), tokens em MASTER.md.
+-->
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Void Player · Guia de uso</title>
+<meta name="description" content="Void Player, player de vídeo em Zig com renderer Vulkan: compilação, linha de comando, teclas, legendas, rede, caminhos zero-copy, threads, seek e testes.">
+<script>(function(){var m=null;try{m=localStorage.getItem('voidplayer-guia-mode')}catch(e){}document.documentElement.setAttribute('data-mode',m==='ia'?'ia':'dev')})()</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Michroma&display=swap" rel="stylesheet">
+<style>
+/* Void Player · guia de uso. Estrutura do Janus (reference.md); paleta "Void silencioso" (VoidPlayer/docs/DESIGN.md). Tokens: voidplayer/MASTER.md */
+:root{
+  /* Modo IA (padrão e fallback sem JS): o mesmo vazio escuro, denso e sem movimento */
+  --bg:#05070A; --surface:#0B0F15; --surface2:#141A23; --line:#222B38; --line-ui:#5A6575;
+  --fg:#E6EAF0; --muted:#8A94A3; --accent:#22D3EE; --key:#A78BFA; --str:#22D3EE;
+  --ok:#22D3EE; --err:#F87171; --btn-bg:#6D28D9; --btn-fg:#FFFFFF; --btn-line:#8B5CF6; --btn-hover:#7C3AED;
+  --method-bg:#141A23; --method-fg:#22D3EE; --hero-fade:rgba(5,7,10,.96);
+  --f-head:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+  --f-body:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+  --f-mono:ui-monospace,"SF Mono","Cascadia Code","DejaVu Sans Mono",monospace;
+  --h1:26px; --h2:20px; --body:15px; --code:13px; --lh:1.6; --r:4px; --shadow:none;
+  --s1:4px;--s2:8px;--s3:12px;--s4:16px;--s5:24px;--s6:32px;--s7:48px;--s8:64px;--s9:96px;
+  --ease-out:cubic-bezier(.22,1,.36,1); --t-hover:0ms; --t-step:0ms;
+  --bar:60px; --door-bg:#0B0F15; --door-line:#8B5CF6; color-scheme:dark;
+}
+:root[data-mode="dev"]{
+  /* Modo Dev: mesma paleta, display largo (Michroma), raio 12 nos painéis, movimento */
+  --f-head:Michroma,Inter,-apple-system,"Segoe UI",sans-serif;
+  --h1:46px; --h2:26px; --body:16px; --code:13.5px; --lh:1.65; --r:8px;
+  --shadow:0 18px 40px -18px rgba(0,0,0,.8);
+  --t-hover:220ms; --t-step:360ms;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:auto;scroll-padding-top:calc(var(--bar) + 16px)}
+body{margin:0;background:var(--bg);color:var(--fg);font:400 var(--body)/var(--lh) var(--f-body);-webkit-text-size-adjust:100%}
+a{color:inherit}
+code,pre,kbd{font-family:var(--f-mono)}
+p{margin:0 0 var(--s3)} p:last-child{margin-bottom:0}
+code{font-size:.9em;overflow-wrap:anywhere}
+pre code{overflow-wrap:normal}
+p code,li code,td code,th code{padding:1px 5px;border-radius:2px;background:color-mix(in srgb,var(--fg) 8%,transparent);color:var(--fg)}
+.skip{position:absolute;left:-9999px;top:8px;background:var(--btn-bg);color:var(--btn-fg);padding:8px 12px;z-index:100}
+.skip:focus{left:8px}
+:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+.dev-only{display:none} :root[data-mode="dev"] .dev-only{display:block}
+:root[data-mode="dev"] .ia-only{display:none}
+
+/* barra */
+.bar{position:sticky;top:0;z-index:10;display:flex;flex-wrap:wrap;align-items:center;gap:var(--s3) var(--s4);min-height:var(--bar);padding:var(--s2) var(--s4);background:var(--surface);border-bottom:1px solid var(--line)}
+.brand{display:flex;align-items:center;gap:var(--s2);font:600 18px/1 var(--f-head);text-decoration:none;letter-spacing:.02em}
+:root[data-mode="dev"] .brand{font-size:26px}
+.brand svg{width:22px;height:22px;flex:0 0 auto;color:var(--accent)}
+.brand small{font:500 11px/1 var(--f-mono);letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
+.search{flex:1 1 220px;min-width:160px;max-width:380px;position:relative}
+.search input{width:100%;font:400 14px/1 var(--f-body);padding:11px 36px 11px 12px;border-radius:var(--r);background:var(--bg);color:var(--fg);border:1px solid var(--line)}
+.search input:hover{border-color:var(--muted)}
+.search kbd{position:absolute;right:10px;top:50%;transform:translateY(-50%);font:500 11px/1 var(--f-mono);color:var(--muted);border:1px solid var(--line);border-radius:2px;padding:3px 6px}
+.spacer{flex:1 1 0}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:var(--r);overflow:hidden}
+.seg button{font:500 12px/1 var(--f-mono);padding:11px 14px;min-height:44px;background:transparent;color:var(--muted);border:0;cursor:pointer;position:relative}
+.seg button:hover{color:var(--fg)}
+.seg button:active{transform:translateY(1px)}
+.seg button[aria-pressed="true"]{color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
+.btn{font:600 14px/1 var(--f-body);letter-spacing:.03em;min-height:44px;padding:12px 16px;border-radius:var(--r);border:1px solid var(--btn-line);background:var(--btn-bg);color:var(--btn-fg);cursor:pointer;transition:background-color var(--t-hover) var(--ease-out)}
+.btn:hover{background:var(--btn-hover)} .btn:active{transform:translateY(1px)}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.btn.ghost{background:transparent;color:var(--fg);border-color:var(--line)}
+.btn.ghost:hover{border-color:var(--accent);background:transparent}
+.btn.sm{min-height:36px;padding:8px 12px;font-size:13px}
+
+/* layout */
+.layout{display:grid;grid-template-columns:260px minmax(0,1fr);gap:var(--s6);max-width:1440px;margin:0 auto;padding:var(--s5) var(--s4) var(--s9)}
+.toc{position:sticky;top:calc(var(--bar) + 16px);align-self:start;max-height:calc(100vh - var(--bar) - 32px);overflow:auto;font-size:14px}
+.toc details>summary{list-style:none;cursor:pointer;font:600 11px/1 var(--f-body);letter-spacing:.16em;text-transform:uppercase;color:var(--accent);padding:6px 0}
+.toc details>summary::-webkit-details-marker{display:none}
+.toc ol{list-style:none;margin:var(--s2) 0 0;padding:0;display:grid;gap:2px}
+.toc a{display:block;padding:7px 10px;text-decoration:none;color:var(--muted);border-radius:var(--r);position:relative}
+.toc a:hover{color:var(--fg)}
+.toc a[aria-current="true"]{color:var(--accent);box-shadow:inset 0 0 0 1px var(--line)}
+.toc li.dim a{opacity:.35}
+main{min-width:0;max-width:960px}
+section.doc{margin-top:var(--s8);scroll-margin-top:calc(var(--bar) + 16px)}
+section.doc:first-of-type{margin-top:var(--s6)}
+section.doc.dim{opacity:.35}
+h1,h2,h3,h4{margin:0;text-wrap:balance;font-family:var(--f-head)}
+h1{font-size:var(--h1);line-height:1.05;font-weight:600}
+h2{font-size:var(--h2);line-height:1.12;font-weight:600;margin-bottom:var(--s4);padding-top:var(--s4);border-top:1px solid var(--line);position:relative}
+h2 .num{font:500 12px/1 var(--f-mono);color:var(--accent);letter-spacing:.1em;display:block;margin-bottom:var(--s2)}
+h3{font:600 12px/1.3 var(--f-body);letter-spacing:.16em;text-transform:uppercase;color:var(--accent);margin:var(--s6) 0 var(--s3)}
+h4{font:600 15px/1.3 var(--f-body);margin:var(--s5) 0 var(--s2)}
+.lead{color:var(--muted);max-width:65ch;font-size:calc(var(--body) + 1px)}
+ul,ol.plain{margin:0 0 var(--s3);padding-left:1.2em} li{margin-bottom:var(--s2)}
+a.lnk{text-decoration:none;position:relative;font-weight:500;padding-block:2px;background:linear-gradient(var(--accent),var(--accent)) left bottom/0 1px no-repeat;transition:background-size var(--t-hover) var(--ease-out)}
+:root:not([data-mode="dev"]) a.lnk{text-decoration:underline;text-underline-offset:3px;text-decoration-color:var(--accent);background:none}
+a.lnk:hover,a.lnk:focus-visible{background-size:100% 1px}
+
+/* hero (Dev) */
+.hero{position:relative;margin:0;overflow:hidden;min-height:340px;border-bottom:1px solid var(--line);isolation:isolate}
+.hero{background:var(--bg)}
+.hero img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 40%;z-index:-2}
+.hero::after{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(180deg,rgba(5,7,10,.15) 0%,rgba(5,7,10,.55) 55%,var(--hero-fade) 100%)}
+.hero-in{max-width:1440px;margin:0 auto;padding:var(--s8) var(--s4) var(--s6) calc(var(--s4) + 260px + var(--s6));min-height:380px;display:flex;flex-direction:column;justify-content:flex-end;gap:var(--s3)}
+.hero-in>*{max-width:760px}
+.hero .eyebrow{font:600 12px/1 var(--f-body);letter-spacing:.2em;text-transform:uppercase;color:var(--accent)}
+.hero p{max-width:60ch;color:var(--fg)}
+.hero{min-height:380px}
+/* título simples (IA) */
+.introgrid{display:grid;grid-template-columns:minmax(0,1fr) 168px;gap:var(--s5);align-items:start}
+.intro-text{min-width:0}
+.retrato{margin:0;padding:6px;background:var(--surface);border:1px solid var(--line);border-top:2px solid var(--accent);border-radius:var(--r)}
+.retrato img{display:block;width:100%;height:auto;border-radius:1px}
+.retrato figcaption{font:500 10.5px/1.3 var(--f-mono);letter-spacing:.08em;text-transform:uppercase;color:var(--muted);padding:6px 2px 2px}
+.titlebar{margin-bottom:var(--s4)}
+.titlebar .eyebrow{font:600 12px/1 var(--f-body);letter-spacing:.2em;text-transform:uppercase;color:var(--accent);display:block;margin-bottom:var(--s2)}
+.titlebar p{margin-top:var(--s3);color:var(--muted);max-width:65ch}
+:root[data-mode="dev"] .titlebar,:root[data-mode="dev"] .retrato{display:none}
+:root[data-mode="dev"] .introgrid{display:block}
+
+.warn{margin:var(--s4) 0;padding:var(--s3) var(--s4);border-radius:var(--r);background:var(--surface2);border:1px solid var(--line);border-top:2px solid var(--accent);font-size:calc(var(--body) - 1px)}
+.warn>b{display:block;font:600 11px/1 var(--f-body);letter-spacing:.14em;text-transform:uppercase;color:var(--accent);margin-bottom:var(--s2)}
+
+/* código */
+.codewrap{position:relative;margin:var(--s3) 0}
+pre{margin:0;padding:var(--s3) 76px var(--s3) var(--s4);background:var(--surface);border:1px solid var(--line);border-radius:var(--r);overflow-x:auto;font-size:var(--code);line-height:1.55;tab-size:2;color:var(--fg)}
+:root[data-mode="dev"] pre{background:var(--bg)}
+pre code{font-size:inherit}
+pre .k{color:var(--key)} pre .s{color:var(--str)} pre .e{color:var(--err)} pre .c{color:var(--muted)}
+.copy{position:absolute;top:6px;right:6px;font:500 11px/1 var(--f-mono);min-height:30px;padding:6px 10px;border-radius:2px;border:1px solid var(--line);background:var(--surface);color:var(--muted);cursor:pointer;opacity:.85}
+.copy:hover{color:var(--accent);border-color:var(--accent);opacity:1}
+.copy:focus-visible{opacity:1}
+
+/* tabelas */
+.tablewrap{overflow-x:auto;margin:var(--s3) 0}
+table{border-collapse:collapse;width:100%;min-width:520px;font-size:calc(var(--body) - 1px);font-variant-numeric:tabular-nums}
+th{font:600 11px/1.3 var(--f-body);letter-spacing:.14em;text-transform:uppercase;text-align:left;padding:var(--s2) var(--s3);color:var(--accent);border-bottom:1px solid var(--line);white-space:nowrap}
+td{padding:var(--s2) var(--s3);border-bottom:1px solid var(--line);vertical-align:top}
+tr.hide{display:none}
+.m{display:inline-block;font:500 11px/1 var(--f-mono);letter-spacing:.04em;padding:5px 7px;border-radius:2px;background:var(--method-bg);color:var(--method-fg);white-space:nowrap}
+.m.ok{background:transparent;color:var(--ok);box-shadow:inset 0 0 0 1px var(--ok)} .m.err{background:transparent;color:var(--err);box-shadow:inset 0 0 0 1px var(--err)}
+.m.loc{background:transparent;color:var(--muted);box-shadow:inset 0 0 0 1px var(--line)}
+
+/* fluxos */
+.flowbox{display:grid;gap:var(--s5);margin:var(--s4) 0}
+ol.flow{list-style:none;margin:0;padding:0;counter-reset:st;display:grid;gap:var(--s3);min-width:0}
+li.step{counter-increment:st;position:relative;margin:0;padding:var(--s3) var(--s4) var(--s3) calc(var(--s4) + 34px);background:var(--surface);border:1px solid var(--line);border-radius:var(--r);min-width:0}
+li.step::before{content:counter(st);position:absolute;left:var(--s3);top:var(--s3);width:22px;font:500 12px/1.9 var(--f-mono);color:var(--accent)}
+li.step[data-branch]{border-style:dashed}
+.st-head{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s2) var(--s3);margin-bottom:var(--s2)}
+.st-head code.path{font-size:13.5px;word-break:break-all}
+.actors{font:400 12px/1 var(--f-mono);color:var(--muted)}
+.branch{font:600 10px/1 var(--f-body);letter-spacing:.14em;text-transform:uppercase;color:var(--err);border:1px solid var(--err);border-radius:2px;padding:3px 6px}
+li.step p{font-size:calc(var(--body) - 1px);color:var(--fg)}
+li.step .codewrap{margin-bottom:0}
+.player{display:none}
+:root[data-mode="dev"] .player{display:block}
+:root[data-mode="dev"] .flowbox{grid-template-columns:minmax(0,1fr) 400px;align-items:start}
+:root[data-mode="dev"] li.step{cursor:pointer;background:var(--surface);box-shadow:inset 0 1px 0 rgba(34,211,238,.12)}
+:root[data-mode="dev"] li.step.is-active{background:var(--surface2);border-color:var(--accent);box-shadow:inset 0 2px 0 var(--accent)}
+.player{position:sticky;top:calc(var(--bar) + 16px);background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:var(--s3);box-shadow:var(--shadow)}
+.player svg{width:100%;height:auto;display:block;background:var(--bg);border:1px solid var(--line);border-radius:2px}
+.player .ctl{display:flex;flex-wrap:wrap;gap:var(--s2);margin-top:var(--s3);align-items:center}
+.player .ctl .count{font:500 12px/1 var(--f-mono);color:var(--muted);margin-left:auto}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.svg-lane{stroke:var(--line)} .svg-name{fill:var(--accent);font:500 12px var(--f-mono)}
+.svg-arrow{stroke:var(--muted);fill:none;stroke-width:1.2} .svg-arrow.res{stroke-dasharray:5 4}
+.svg-head{fill:var(--muted)}
+.svg-txt{fill:var(--muted);font:400 10.5px var(--f-mono)}
+.svg-n{fill:var(--muted);font:500 10px var(--f-mono)}
+g.act .svg-arrow{stroke:var(--accent);stroke-width:2.2} g.act .svg-head{fill:var(--accent)} g.act .svg-txt,g.act .svg-n{fill:var(--accent)}
+.diagram-ia{display:none}
+
+/* arquitetura */
+.arch{display:none;margin:var(--s4) 0}
+:root[data-mode="dev"] .arch{display:block}
+.arch svg{width:100%;height:auto;display:block;background:var(--bg);border:1px solid var(--line);border-radius:var(--r)}
+.arch .box{fill:var(--surface2);stroke:var(--line)} .arch .t1{fill:var(--accent);font:500 13px var(--f-mono)} .arch .t2{fill:var(--muted);font:400 11px var(--f-mono)}
+.arch .ln{stroke:var(--accent);fill:none;stroke-width:1.4} .arch .hd{fill:var(--accent)}
+.ascii{display:block}
+:root[data-mode="dev"] .ascii{display:none}
+
+/* checklist */
+.checks{list-style:none;padding:0;margin:var(--s3) 0}
+.checks li{display:flex;gap:var(--s3);align-items:flex-start;padding:var(--s3);border:1px solid var(--line);border-radius:var(--r);background:var(--surface);margin-bottom:var(--s2)}
+.checks input{width:20px;height:20px;margin:2px 0 0;flex:0 0 auto;accent-color:var(--accent);cursor:pointer}
+.checks label{cursor:pointer;min-width:0}
+.checks li.done label{color:var(--muted);text-decoration:line-through;text-decoration-color:var(--accent)}
+.progress{font:500 12px/1 var(--f-mono);color:var(--muted);margin:var(--s2) 0}
+.tools{display:flex;flex-wrap:wrap;gap:var(--s3);align-items:center;margin:var(--s3) 0}
+.tools input[type=search]{flex:1 1 220px;max-width:340px;font:400 14px/1 var(--f-body);padding:11px 12px;border-radius:var(--r);background:var(--bg);color:var(--fg);border:1px solid var(--line)}
+.tools label.chip{display:inline-flex;gap:var(--s2);align-items:center;font:500 12px/1 var(--f-mono);color:var(--muted);cursor:pointer;min-height:44px}
+footer{max-width:1360px;margin:0 auto;padding:var(--s6) var(--s4) var(--s8);border-top:1px solid var(--line);color:var(--muted);font-size:14px;display:flex;flex-wrap:wrap;gap:var(--s3) var(--s5)}
+
+/* porta (troca de modo) */
+.door{position:fixed;top:0;bottom:0;width:50%;z-index:50;background:var(--door-bg);border:1px solid var(--door-line);pointer-events:none;display:none}
+.door.l{left:0} .door.r{right:0}
+dialog{max-width:min(720px,92vw);width:100%;background:var(--surface);color:var(--fg);border:1px solid var(--accent);border-radius:var(--r);padding:var(--s4)}
+dialog::backdrop{background:rgba(0,0,0,.6)}
+dialog textarea{width:100%;height:46vh;font:400 12px/1.5 var(--f-mono);background:var(--bg);color:var(--fg);border:1px solid var(--line);padding:var(--s3)}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--surface2);color:var(--fg);border:1px solid var(--accent);padding:10px 16px;border-radius:2px;font:500 13px var(--f-mono);z-index:60}
+
+@media (max-width:980px){
+  .layout{grid-template-columns:minmax(0,1fr)}
+  .toc{position:static;max-height:none;border:1px solid var(--line);border-radius:var(--r);padding:var(--s2) var(--s3);background:var(--surface)}
+  .hero-in{padding-left:var(--s4)}
+  .introgrid{grid-template-columns:minmax(0,1fr) 120px;gap:var(--s4)}
+  :root[data-mode="dev"] .flowbox{grid-template-columns:minmax(0,1fr)}
+  .player{position:static;order:-1}
+}
+@media (max-width:640px){
+  .introgrid{grid-template-columns:minmax(0,1fr)}
+  .retrato{order:-1;width:132px}
+  :root[data-mode="dev"]{--h1:38px;--h2:28px}
+  .bar{padding-inline:var(--s4)} .search{order:5;flex-basis:100%;max-width:none}
+  li.step{padding-left:calc(var(--s3) + 30px)}
+  .btn.hide-sm{display:none}
+}
+
+/* ---- acabamento do Modo IA (sem movimento) ---- */
+:root:not([data-mode="dev"]) h2{border-top:1px solid var(--line)}
+:root:not([data-mode="dev"]) h2::before{content:"";position:absolute;left:0;top:-2px;width:44px;height:3px;background:var(--accent)}
+:root:not([data-mode="dev"]) .titlebar h1{font-size:30px;letter-spacing:-.01em}
+:root:not([data-mode="dev"]) .titlebar p{font-size:16px}
+:root:not([data-mode="dev"]) li.step{border-radius:3px}
+:root:not([data-mode="dev"]) li.step::before{left:var(--s3);top:var(--s3);width:22px;height:22px;line-height:20px;text-align:center;border:1px solid var(--line);border-radius:2px;background:var(--bg);color:var(--fg);font-weight:600}
+:root:not([data-mode="dev"]) .st-head{padding-bottom:var(--s2);border-bottom:1px solid var(--line);margin-bottom:var(--s3)}
+:root:not([data-mode="dev"]) pre[data-kind]::before{content:attr(data-kind);display:block;font:600 10px/1 var(--f-body);letter-spacing:.16em;text-transform:uppercase;color:var(--accent);margin-bottom:var(--s2)}
+:root:not([data-mode="dev"]) thead th{background:color-mix(in srgb,var(--fg) 5%,transparent)}
+:root:not([data-mode="dev"]) tbody tr:hover td{background:color-mix(in srgb,var(--fg) 3%,transparent)}
+:root:not([data-mode="dev"]) .toc a[aria-current="true"]{background:var(--surface);box-shadow:inset 0 0 0 1px var(--line),inset 0 -2px 0 var(--accent)}
+:root:not([data-mode="dev"]) .warn{background:var(--surface)}
+.arch-ia{display:flex;align-items:stretch;gap:0;margin:var(--s4) 0}
+:root[data-mode="dev"] .arch-ia{display:none}
+.arch-ia .node{flex:1 1 0;min-width:0;padding:var(--s3) var(--s4);background:var(--surface);border:1px solid var(--line);border-top:2px solid var(--accent);border-radius:var(--r);display:flex;flex-direction:column;gap:2px;justify-content:center}
+.arch-ia .node b{font:600 14px/1.3 var(--f-body)}
+.arch-ia .node small{font:400 12px/1.4 var(--f-mono);color:var(--muted)}
+.arch-ia .edge{flex:0 0 74px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px}
+.arch-ia .edge span{font:500 11px/1 var(--f-mono);color:var(--muted);letter-spacing:.06em}
+.arch-ia .edge i{display:block;position:relative;width:100%;height:1px;background:var(--fg)}
+.arch-ia .edge i::after{content:"";position:absolute;right:-1px;top:-4px;border:4px solid transparent;border-left:7px solid var(--fg);border-right:0}
+@media (max-width:640px){
+  .arch-ia{flex-direction:column}
+  .arch-ia .edge{flex:0 0 46px;flex-direction:row;gap:var(--s2)}
+  .arch-ia .edge i{width:1px;height:26px}
+  .arch-ia .edge i::after{right:auto;left:-4px;top:auto;bottom:-1px;border:4px solid transparent;border-top:7px solid var(--fg);border-bottom:0}
+}
+@media (prefers-reduced-motion: reduce){*,*::before,*::after{transition:none !important;animation:none !important;scroll-behavior:auto !important}}
+
+
+/* Void Player: hero grande, a arte como fundo */
+.hero{width:100%;aspect-ratio:16/9;max-height:70vh;min-height:380px}
+.hero::after{background:linear-gradient(180deg,rgba(5,7,10,0) 0%,rgba(5,7,10,.25) 45%,rgba(5,7,10,.82) 78%,var(--hero-fade) 100%)}
+.hero-in{position:absolute;left:0;right:0;bottom:0;min-height:0;padding-top:var(--s6);padding-bottom:var(--s5)}
+.hero-in>*{max-width:760px}
+.hero h1{text-shadow:0 2px 40px rgba(5,7,10,.9)}
+.hero p{text-shadow:0 1px 20px rgba(5,7,10,.9)}
+
+/* Void Player: capacidades, metadados do hero */
+.caps{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--s3);margin:var(--s3) 0}
+.cap{padding:var(--s3) var(--s4);background:var(--surface);border:1px solid var(--line);border-radius:var(--r);min-width:0}
+.cap h4{margin:0 0 var(--s1);font:600 15px/1.3 var(--f-head)}
+.cap p{margin:0;font-size:calc(var(--body) - 1px);color:var(--muted)}
+:root[data-mode="dev"] .cap{box-shadow:inset 0 1px 0 rgba(34,211,238,.12);transition:border-color var(--t-hover) var(--ease-out)}
+:root[data-mode="dev"] .cap:hover{border-color:var(--accent)}
+:root:not([data-mode="dev"]) .caps{grid-template-columns:minmax(0,1fr);gap:0}
+:root:not([data-mode="dev"]) .cap{border:0;border-bottom:1px solid var(--line);border-radius:0;background:none;padding:var(--s2) 0}
+:root:not([data-mode="dev"]) .cap h4{display:inline;font:600 13px/1.5 var(--f-mono);color:var(--accent);margin-right:var(--s2)}
+:root:not([data-mode="dev"]) .cap p{display:inline}
+@media (max-width:640px){.caps{grid-template-columns:minmax(0,1fr)}}
+dl.meta{display:flex;flex-wrap:wrap;gap:var(--s3) var(--s6);margin:var(--s3) 0 0;padding:0}
+dl.meta dt{font:600 11px/1 var(--f-body);letter-spacing:.16em;text-transform:uppercase;color:var(--muted);margin-bottom:var(--s1)}
+dl.meta dd{margin:0;font:500 15px/1.3 var(--f-head);color:var(--accent)}
+.hero dl.meta{padding-top:var(--s3);border-top:1px solid var(--line)}
+
+/* Retorno a galeria: so quando a pagina mora dentro de uma. */
+.backlink{display:inline-flex;align-items:center;gap:var(--s1);min-height:44px;padding-right:var(--s4);margin-right:var(--s1);border-right:1px solid var(--line);font:500 11px/1 var(--f-mono);letter-spacing:.1em;text-transform:uppercase;color:var(--muted);text-decoration:none}.backlink:hover{color:var(--fg)}@media (max-width:640px){.backlink__t{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}.backlink{padding-right:var(--s2);margin-right:0}}
+/* Link dentro da ficha do projeto: herda a cor do valor, so ganha filete. */
+.meta dd a{color:inherit;text-decoration:none;border-bottom:1px solid var(--line);transition:border-color var(--t-hover) var(--ease-out)}.meta dd a:hover{border-bottom-color:currentColor}
+
+/* Void Player: bordas de controle com 3:1 (o --line de 1,35:1 fica só para filetes) */
+.search input,.seg,.btn.ghost,.copy{border-color:var(--line-ui)}
+/* Michroma tem um peso só e é larga: sem negrito sintético, tracking aberto */
+:root[data-mode="dev"] h1,:root[data-mode="dev"] h2,:root[data-mode="dev"] .brand,:root[data-mode="dev"] dl.meta dd{font-weight:400;letter-spacing:.04em}
+:root[data-mode="dev"] h1{text-transform:uppercase}
+/* acento em degradê violeta→ciano, só no filete do hero e no h2 */
+:root[data-mode="dev"] .hero dl.meta{border-image:linear-gradient(90deg,#8B5CF6,#22D3EE) 1}
+:root[data-mode="dev"] h2{border-image:linear-gradient(90deg,#8B5CF6,#22D3EE 30%,var(--line) 30%) 1}
+.hero img{object-position:50% 50%}
+kbd{font:500 12px/1 var(--f-mono);padding:2px 6px;border:1px solid var(--line-ui);border-radius:3px;color:var(--fg)}
+.search kbd{color:var(--muted)}
+</style>
+</head>
+<body>
+<a class="skip" href="#main">Pular para o conteúdo</a>
+<header class="bar">
+  <a class="backlink" href="../index.html#pranchas" aria-label="Voltar para La Bottega"><span aria-hidden="true">&larr;</span><span class="backlink__t">La Bottega</span></a>
+  <a class="brand" href="#topo" aria-label="Void Player, início"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10" stroke-dasharray="14 3"/><circle cx="12" cy="12" r="6.5"/><path d="M10.5 9.3v5.4l4.2-2.7z" fill="currentColor"/></svg><span>Void Player</span><small>guia de uso</small></a>
+  <div class="search"><input id="q" type="search" placeholder="Buscar no guia" aria-label="Buscar no guia" autocomplete="off"><kbd aria-hidden="true">/</kbd></div>
+  <span id="qstat" class="sr" aria-live="polite"></span>
+  <span class="spacer"></span>
+  <div class="seg" role="group" aria-label="Modo de leitura"><button type="button" data-mode="dev" aria-pressed="true">Dev</button><button type="button" data-mode="ia" aria-pressed="false">IA</button></div>
+  <button type="button" class="btn ghost hide-sm" data-act="copy-ai">Copiar contexto para IA</button>
+</header>
+<div class="door l" id="doorL" aria-hidden="true"></div><div class="door r" id="doorR" aria-hidden="true"></div>
+<div class="hero dev-only"><img src="assets/voidplayer-hero.png" alt="Marca do Void Player: anel segmentado em violeta e ciano ao lado de uma janela de reprodução escura com colchetes HUD nos cantos" width="1344" height="756"><div class="hero-in"><span class="eyebrow">Player de vídeo &middot; 0.2.1-alpha</span><h1>Void Player</h1><p>Player minimalista em Zig: renderer Vulkan, interface desenhada na GPU e vídeo sem readback para a CPU onde o driver permite. Binário de ~580 KB.</p><dl class="meta"><div><dt>Linguagem</dt><dd>Zig 0.15.x</dd></div><div><dt>Interface</dt><dd>Janela Vulkan &middot; CLI</dd></div><div><dt>Plataforma</dt><dd>Linux (X11) &middot; Windows</dd></div><div><dt>Licença</dt><dd>MIT</dd></div><div><dt>Repositório</dt><dd>privado</dd></div></dl></div></div>
+<div class="layout" id="topo">
+<nav class="toc" aria-label="Índice"><details open><summary>Índice</summary><ol>
+<li><a href="#intro">Introdução</a></li>
+<li><a href="#instalar">1. Compilar e instalar</a></li>
+<li><a href="#uso">2. Linha de comando</a></li>
+<li><a href="#teclas">3. Teclas e mouse</a></li>
+<li><a href="#legendas">4. Legendas</a></li>
+<li><a href="#rede">5. Rede</a></li>
+<li><a href="#zerocopy">6. Caminhos de vídeo</a></li>
+<li><a href="#arquitetura">7. Threads e dados</a></li>
+<li><a href="#seek">8. Seek por serial</a></li>
+<li><a href="#interface">9. Interface</a></li>
+<li><a href="#testes">10. Testar e depurar</a></li>
+<li><a href="#limites">11. Limitações</a></li>
+</ol></details></nav>
+<main id="main">
+<section class="doc" id="intro" style="margin-top:32px"><div class="introgrid"><div class="intro-text"><div class="titlebar"><span class="eyebrow">Player de vídeo &middot; 0.2.1-alpha</span><h1>Void Player</h1><p>Player minimalista em Zig: renderer Vulkan, interface desenhada na GPU e vídeo sem readback para a CPU onde o driver permite. Binário de ~580 KB.</p><dl class="meta"><div><dt>Linguagem</dt><dd>Zig 0.15.x</dd></div><div><dt>Interface</dt><dd>Janela Vulkan &middot; CLI</dd></div><div><dt>Plataforma</dt><dd>Linux (X11) &middot; Windows</dd></div><div><dt>Licença</dt><dd>MIT</dd></div><div><dt>Repositório</dt><dd>privado</dd></div></dl></div>
+  <h2 class="sr">Introdução</h2>
+  <p>O Void Player abre um arquivo local ou uma URL <code>http(s)://</code>, decodifica com FFmpeg (ABI 4.4) e apresenta em Vulkan. Sem arquivo na linha de comando, abre a tela inicial: abrir arquivo, recentes, arrastar e soltar. O vídeo retoma de onde parou.</p>
+  <p>Só FFmpeg (<code>libavformat</code>, <code>libavcodec</code>, <code>libavutil</code>) e <code>libX11</code> são ligados no build. Vulkan, CUDA, VA-API, ALSA e libass são carregados por <code>dlopen</code> em tempo de execução; um símbolo ausente desliga a funcionalidade, não derruba o programa.</p>
+  <div class="warn"><b>Regra principal</b>Toda mudança de posição passa pelo <code>serial</code>: <code>seekTo</code> pede, o leitor incrementa o serial e manda um <code>.flush</code>; vídeo e áudio descartam o que tiver serial antigo. Mudar a posição por fora desse caminho faz quadros velhos aparecerem.</div>
+  <p class="lead dev-only">Dois modos de leitura: <strong>Dev</strong> (a arte e os diagramas de sequência) e <strong>IA</strong> (o mesmo texto, denso e sem movimento). <strong>Copiar contexto para IA</strong> leva o guia inteiro como Markdown.</p>
+  </div><figure class="retrato"><img src="assets/voidplayer-hero.png" alt="Marca do Void Player, anel violeta e ciano" width="1344" height="756" loading="lazy"><figcaption>Void Player · Void silencioso</figcaption></figure></div>
+</section>
+
+<section class="doc" id="instalar"><h2><span class="num">Primeiros passos</span>1. Compilar e instalar</h2>
+  <p>Zig 0.15.x é obrigatório. Os scripts de empacotamento usam <code>.toolchain/zig-x86_64-linux-0.15.2/zig</code> (fora do git); sem ele, vale o <code>zig</code> do PATH.</p>
+  <h3>Build</h3>
+  <pre data-kind="shell"><code>zig build                                   # debug, binário em zig-out/bin/voidplayer
+zig build -Doptimize=ReleaseFast            # build de referência
+zig build run -- video.mkv                  # compila e executa com argumentos
+zig build -Dlibdir=/caminho/com/libav       # libav*.so fora de /usr/lib/x86_64-linux-gnu
+zig build -Dstrip=true -Doptimize=ReleaseFast</code></pre>
+  <p>Os shaders <code>.spv</code> estão no repositório, então o build comum não precisa de compilador GLSL. Depois de editar um <code>.vert</code>/<code>.frag</code>, rode <code>tools/build-shaders.sh</code> (glslangValidator em Docker) e versione os <code>.spv</code>.</p>
+  <h3>Pacotes</h3>
+  <div class="tablewrap"><table><thead><tr><th>Sistema</th><th>Comando</th><th>Resultado</th></tr></thead><tbody>
+    <tr><td>Linux (Ubuntu 22.04 / Mint 21)</td><td><code>packaging/build-deb.sh</code></td><td><code>dist/voidplayer_0.2.1~alpha_amd64.deb</code>; sem root, <code>./install.sh</code></td></tr>
+    <tr><td>Windows 10/11 x64</td><td><code>packaging/build-win.sh</code></td><td><code>dist/VoidPlayer-0.2.1-alpha-setup.exe</code> (NSIS, por usuário) e zip portátil</td></tr>
+    <tr><td>macOS</td><td>não existe</td><td>planejado no marco M6 de <code>docs/PLAN-0.2.md</code></td></tr>
+  </tbody></table></div>
+  <pre data-kind="shell"><code>sudo apt install ./dist/voidplayer_0.2.1~alpha_amd64.deb</code></pre>
+  <div class="warn"><b>Requisito</b>No Linux é preciso <code>libvulkan1</code> e um driver Vulkan (NVIDIA ou Mesa).</div>
+</section>
+
+<section class="doc" id="uso"><h2><span class="num">Uso</span>2. Linha de comando</h2>
+  <pre data-kind="shell"><code>voidplayer                                  # tela inicial
+voidplayer video.mkv                        # abre direto (aceita http:// e https://)
+voidplayer --sub=legenda.srt --hwdec=none video.mp4</code></pre>
+  <div class="tablewrap"><table><thead><tr><th>Opção</th><th>Efeito</th></tr></thead><tbody>
+    <tr><td><code>--hwdec=auto|cuda|vaapi|none</code></td><td>decode por hardware; padrão <code>auto</code>. <code>none</code> força software</td></tr>
+    <tr><td><code>--sub=&lt;arquivo&gt;</code></td><td>legenda externa <code>.srt</code>/<code>.ass</code>/<code>.ssa</code>; arquivos de mesmo nome são carregados sozinhos</td></tr>
+    <tr><td><code>--no-sub</code> · <code>--no-audio</code></td><td>desligam legenda / áudio</td></tr>
+    <tr><td><code>--start=&lt;segundos&gt;</code></td><td>posição inicial</td></tr>
+    <tr><td><code>--dump=&lt;out.ppm&gt; [--dump-at=S]</code></td><td>salva o quadro apresentado (com UI) e sai; para teste</td></tr>
+    <tr><td><code>--keys=…</code></td><td>roteiro de teclas e mouse; ver Testar e depurar</td></tr>
+    <tr><td><code>--version</code> · <code>-V</code></td><td>versão</td></tr>
+  </tbody></table></div>
+  <h3>Variáveis de ambiente</h3>
+  <div class="tablewrap"><table><thead><tr><th>Variável</th><th>Efeito</th></tr></thead><tbody>
+    <tr><td><code>VOIDPLAYER_GPU=&lt;n&gt;</code></td><td>escolhe a GPU na enumeração Vulkan (lavapipe serve para testar sem placa)</td></tr>
+    <tr><td><code>VOIDPLAYER_REDUCED_MOTION=1</code></td><td>desliga a respiração do anel</td></tr>
+    <tr><td><code>VOIDPLAYER_NOCUDA</code></td><td>não abre o CUDA (sem caminho NVDEC→Vulkan)</td></tr>
+    <tr><td><code>VOIDPLAYER_NOVSYNC</code></td><td>apresentação imediata, sem vsync</td></tr>
+    <tr><td><code>VK_DRIVER_FILES</code> · <code>VK_ICD_FILENAMES</code></td><td>respeitadas; se definidas, o player não restringe os ICDs</td></tr>
+  </tbody></table></div>
+</section>
+
+<section class="doc" id="teclas"><h2><span class="num">Controles</span>3. Teclas e mouse</h2>
+  <div class="tablewrap"><table><thead><tr><th>Entrada</th><th>Ação</th></tr></thead><tbody>
+    <tr><td><kbd>espaço</kbd></td><td>pausa / continua</td></tr>
+    <tr><td><kbd>←</kbd> / <kbd>→</kbd></td><td>−5 s / +5 s</td></tr>
+    <tr><td><kbd>↑</kbd> / <kbd>↓</kbd>, <kbd>+</kbd> / <kbd>−</kbd>, roda do mouse</td><td>volume em passos de 5%</td></tr>
+    <tr><td><kbd>m</kbd></td><td>mudo</td></tr>
+    <tr><td><kbd>o</kbd></td><td>abrir vídeo (navegador de arquivos interno)</td></tr>
+    <tr><td><kbd>l</kbd></td><td>abrir legenda (com vídeo aberto)</td></tr>
+    <tr><td><kbd>tab</kbd></td><td>menu</td></tr>
+    <tr><td><kbd>s</kbd></td><td>troca de legenda</td></tr>
+    <tr><td><kbd>f</kbd> · duplo clique</td><td>tela cheia</td></tr>
+    <tr><td><kbd>q</kbd></td><td>sai</td></tr>
+    <tr><td>clique na barra</td><td>seek</td></tr>
+    <tr><td>arrastar e soltar</td><td>um vídeo abre; uma <code>.srt</code>/<code>.ass</code> solta sobre um vídeo carrega a legenda</td></tr>
+  </tbody></table></div>
+  <p>O menu (<kbd>tab</kbd>) traz: Abrir vídeo…, Abrir legenda…, a lista de legendas (inclusive Desligada), Tela cheia e Sair.</p>
+  <div class="warn"><b>Mudou no 0.2</b><kbd>↑</kbd>/<kbd>↓</kbd> agora são volume; o salto de ±60 s do 0.1 foi removido.</div>
+</section>
+
+<section class="doc" id="legendas"><h2><span class="num">Legendas</span>4. Três origens, um caminho</h2>
+  <ul>
+    <li><strong>Arquivo externo:</strong> <code>--sub</code>, <kbd>o</kbd>/<kbd>l</kbd> na UI, uma <code>.srt</code>/<code>.ass</code> com o mesmo nome ao lado do vídeo, ou arrastada sobre ele.</li>
+    <li><strong>Faixa de texto embutida:</strong> decodificada pelo FFmpeg e convertida de <code>Dialogue:</code> para o formato <code>ReadOrder,Layer,...</code> do libass.</li>
+    <li><strong>Nenhuma.</strong></li>
+  </ul>
+  <p>Todas passam pelo mesmo <code>Subs</code> (libass via <code>dlopen</code>). O libass produz bitmaps que são compostos num overlay RGBA pré-multiplicado; o overlay só é reenviado à GPU quando <code>change</code> indica mudança. Legendas bitmap (PGS, DVD) não são suportadas.</p>
+</section>
+
+<section class="doc" id="rede"><h2><span class="num">Rede</span>5. Fontes http(s)</h2>
+  <div class="tablewrap"><table><thead><tr><th>Item</th><th>Valor</th></tr></thead><tbody>
+    <tr><td>Cache de vídeo à frente</td><td>até 120 MB (<code>cache_video_bytes</code>)</td></tr>
+    <tr><td>Cache de áudio à frente</td><td>até 12 MB (<code>cache_audio_bytes</code>)</td></tr>
+    <tr><td>Reconexão</td><td><code>reconnect=1</code>, <code>reconnect_streamed=1</code>, atraso máximo 5 s</td></tr>
+    <tr><td>Timeout de leitura</td><td>15 s (<code>rw_timeout=15000000</code> µs)</td></tr>
+    <tr><td>Cache para trás</td><td>não existe: voltar baixa de novo</td></tr>
+  </tbody></table></div>
+  <p>O cache conta bytes, não pacotes: a fila usa <code>pushSized</code> com o tamanho de cada <code>AVPacket</code>. Verificado contra servidor local com <code>Range</code> (play e seek).</p>
+</section>
+
+<section class="doc" id="zerocopy"><h2><span class="num">Zero-copy</span>6. Caminhos de vídeo</h2>
+  <p><code>renderer.zig</code> escolhe um modo por arquivo e imprime <code>video path: …</code> com o caminho realmente usado.</p>
+  <div class="tablewrap"><table><thead><tr><th>Modo</th><th>Quando</th><th>O que acontece</th></tr></thead><tbody>
+    <tr><td><code>cuda</code></td><td>NVDEC (testado em RTX 3060)</td><td>o quadro fica na VRAM (<code>AV_PIX_FMT_CUDA</code>); <code>cuMemcpy2D</code> device→device numa imagem Vulkan importada no CUDA por <code>VK_KHR_external_memory_fd</code>. Nenhum pixel passa pela RAM</td></tr>
+    <tr><td><code>hwdl</code></td><td>outra superfície de hardware (VA-API), ou import CUDA que falhou</td><td><code>av_hwframe_transfer_data</code> para a CPU, depois igual ao software</td></tr>
+    <tr><td><code>sw</code></td><td>decode na CPU</td><td>um upload por plano via buffer mapeado; conversão de cor na GPU</td></tr>
+  </tbody></table></div>
+  <div class="warn"><b>Ordem no encerramento</b><code>resetVideo()</code> libera as imagens CUDA <strong>antes</strong> de destruir o contexto CUDA do FFmpeg. Inverter trava a saída.</div>
+  <p>A cópia GPU→GPU só some com Vulkan Video, que exige FFmpeg ≥ 6 (marco M7). Import DMA-BUF para VA-API não foi escrito. NVDEC contra software em HEVC 10-bit: PSNR 69,7 dB.</p>
+  <h3>Seleção de GPU</h3>
+  <p>O renderer lê o fabricante em <code>/sys/class/drm</code> e define <code>VK_DRIVER_FILES</code> só com os ICDs necessários, para gastar menos RAM. Se a instância falhar, tenta de novo com todos.</p>
+</section>
+
+<section class="doc" id="arquitetura"><h2><span class="num">Arquitetura</span>7. Threads e dados</h2>
+  <p><code>media.zig</code> (<code>Player</code>) roda um leitor de demux e duas threads de decode. Pacotes e quadros são handles com contagem de referência do FFmpeg; a fila (<code>queue.zig</code>) só guarda ponteiros.</p>
+  <pre data-kind="diagrama"><code>reader ─ AVPacket ─► vq (bytes) ─► video thread ─ AVFrame ─► fq (3) ─► main: upload + draw + UI + present
+       └──────────► aq (bytes) ─► audio thread ─► ALSA / waveOut  (atualiza o Clock = relógio mestre)
+       └ legendas ─► feedSub ─► Subs (libass) ─► overlay RGBA na main thread</code></pre>
+  <div class="flowbox"><ol class="flow" data-flow="pipeline" data-lanes="reader:Leitor,video:Vídeo,audio:Áudio,main:Main" aria-label="Pipeline de um quadro">
+    <li class="step" data-step="1" data-from="reader" data-to="video" data-method="vq" data-path="AVPacket" data-kind="request" data-short="pacote"><div class="st-head"><span class="m">vq</span><code class="path">AVPacket</code><span class="actors">Leitor → Vídeo</span></div><p>O leitor demultiplexa e empurra cada pacote de vídeo em <code>vq</code>, com o serial atual.</p></li>
+    <li class="step" data-step="2" data-from="reader" data-to="audio" data-method="aq" data-path="AVPacket" data-kind="request" data-short="pacote"><div class="st-head"><span class="m">aq</span><code class="path">AVPacket</code><span class="actors">Leitor → Áudio</span></div><p>Pacotes de áudio vão para <code>aq</code>; os de legenda vão direto para <code>feedSub</code>.</p></li>
+    <li class="step" data-step="3" data-from="audio" data-to="audio" data-method="Clock" data-path="" data-kind="local" data-short="Clock"><div class="st-head"><span class="m loc">Clock</span><span class="actors">em Áudio</span></div><p>A thread de áudio toca em ALSA (Linux) ou waveOut (Windows) e atualiza o <code>Clock</code>, o relógio mestre.</p></li>
+    <li class="step" data-step="4" data-from="video" data-to="main" data-method="fq" data-path="AVFrame" data-kind="request" data-short="quadro"><div class="st-head"><span class="m">fq</span><code class="path">AVFrame</code><span class="actors">Vídeo → Main</span></div><p>Quadros decodificados entram em <code>fq</code>, de capacidade 3.</p></li>
+    <li class="step" data-step="5" data-from="main" data-to="main" data-method="present" data-path="" data-kind="local" data-short="draw + present"><div class="st-head"><span class="m loc">present</span><span class="actors">em Main</span></div><p>A cada quadro a main thread pega o mutex de legenda, rasteriza o libass, desenha vídeo, overlay e UI, e apresenta. O vídeo lê o tempo do <code>Clock</code>.</p></li>
+  </ol></div>
+  <h3>Arquivos</h3>
+  <div class="tablewrap"><table><thead><tr><th>Arquivo</th><th>Papel</th></tr></thead><tbody>
+    <tr><td><code>main.zig</code></td><td>janela, fila de eventos (<code>ui.Action</code>), troca de arquivo (<code>App.openFile</code>/<code>closeFile</code>), loop de render</td></tr>
+    <tr><td><code>media.zig</code></td><td>engine: leitor, threads de decode, <code>Clock</code>, seek</td></tr>
+    <tr><td><code>renderer.zig</code></td><td>Vulkan, interop CUDA, modos de vídeo, <code>drawUi</code></td></tr>
+    <tr><td><code>vk.zig</code></td><td>loader Vulkan próprio</td></tr>
+    <tr><td><code>ui/</code></td><td><code>draw</code> (primitivas SDF), <code>text</code> (atlas R8), <code>ui</code>, <code>browser</code>, <code>state</code></td></tr>
+    <tr><td><code>window.zig</code> · <code>window_win.zig</code></td><td>X11 (XDND) · Win32; escolhidos em <code>platform.zig</code></td></tr>
+    <tr><td><code>audio_alsa.zig</code> · <code>audio_win.zig</code></td><td>backends de áudio; escolhidos em <code>audio.zig</code></td></tr>
+    <tr><td><code>subs.zig</code> · <code>ffi.zig</code></td><td>libass, CUDA, ALSA por <code>dlopen</code></td></tr>
+    <tr><td><code>queue.zig</code></td><td>fila de ponteiros com orçamento opcional em bytes</td></tr>
+  </tbody></table></div>
+  <p>O fim do arquivo é um item <code>eof</code> na fila, não um flag. <code>finished()</code> combina <code>v_eof</code>, <code>a_eof</code> e <code>fq.len == 0</code>.</p>
+</section>
+
+<section class="doc" id="seek"><h2><span class="num">Seek</span>8. Seek por serial</h2>
+  <div class="flowbox"><ol class="flow" data-flow="seek" data-lanes="main:Main/UI,reader:Leitor,video:Vídeo,audio:Áudio" aria-label="Seek por serial">
+    <li class="step" data-step="1" data-from="main" data-to="reader" data-method="seekTo" data-path="seek_req = true" data-kind="request" data-short="seek_req"><div class="st-head"><span class="m">seekTo</span><code class="path">seek_req = true</code><span class="actors">Main → Leitor</span></div><p>Tecla, clique na barra ou posição inicial chamam <code>seekTo</code>, que só marca o pedido.</p></li>
+    <li class="step" data-step="2" data-from="reader" data-to="reader" data-method="av_seek_frame" data-path="" data-kind="local" data-short="serial + 1"><div class="st-head"><span class="m loc">av_seek_frame</span><span class="actors">em Leitor</span></div><p>O leitor consome o pedido, faz <code>av_seek_frame</code> e incrementa <code>serial</code>. Faixas de legenda embutida são esvaziadas; externas, pré-carregadas, ficam.</p></li>
+    <li class="step" data-step="3" data-from="reader" data-to="video" data-method="vq" data-path=".flush" data-kind="request" data-short=".flush"><div class="st-head"><span class="m">vq</span><code class="path">.flush</code><span class="actors">Leitor → Vídeo</span></div><p>Um item <code>.flush</code> com o serial novo entra em <code>vq</code>.</p></li>
+    <li class="step" data-step="4" data-from="reader" data-to="audio" data-method="aq" data-path=".flush" data-kind="request" data-short=".flush"><div class="st-head"><span class="m">aq</span><code class="path">.flush</code><span class="actors">Leitor → Áudio</span></div><p>O mesmo em <code>aq</code>, se houver áudio. O dispositivo de áudio é esvaziado.</p></li>
+    <li class="step" data-step="5" data-from="main" data-to="main" data-method="descarta" data-path="" data-kind="local" data-short="serial antigo"><div class="st-head"><span class="m loc">descarta</span><span class="actors">em Main</span></div><p>Quadros com serial diferente do atual são descartados na apresentação; só o que veio depois do seek aparece.</p></li>
+  </ol></div>
+</section>
+
+<section class="doc" id="interface"><h2><span class="num">Interface</span>9. Void silencioso</h2>
+  <p>Tudo é primitiva SDF na GPU (<code>src/ui/</code>): anel da marca, barra violeta→ciano, menu, navegador de arquivos interno, avisos e arco de volume. A UI não conhece Vulkan: gera primitivas em <code>draw.zig</code>, <code>text.zig</code> rasteriza glifos num atlas R8 e <code>renderer.drawUi</code> envia.</p>
+  <ul>
+    <li>A UI e o cursor somem 1,8 s depois do último movimento do mouse.</li>
+    <li>O anel só gira em buffering ou abertura. Movimento proibido: mola, parallax, brilho contínuo durante a reprodução.</li>
+    <li>Tela inicial: anel respirando, soltar arquivo, recentes.</li>
+    <li><code>ui/state.zig</code> grava <code>recents.txt</code> no diretório de dados do app: posição de retomada e até 8 arquivos, texto separado por tabs.</li>
+  </ul>
+  <p>Tokens, contraste e movimento estão em <code>docs/DESIGN.md</code>, a fonte única do design (esta página usa a mesma paleta).</p>
+</section>
+
+<section class="doc" id="testes"><h2><span class="num">Verificação</span>10. Testar e depurar</h2>
+  <p>Não há <code>zig build test</code> nem linter. A verificação é feita pelo próprio binário.</p>
+  <pre data-kind="shell"><code>zig-out/bin/voidplayer --dump=/tmp/f.ppm --dump-at=3 test/algum.mp4               # salva o quadro e sai
+zig-out/bin/voidplayer --keys=2:space,3:mv500x400,4:ck500x400,6:q test/algum.mp4  # roteiro de entrada</code></pre>
+  <p><code>--keys</code> recebe pares <code>segundos:ação</code>, onde a ação é uma tecla, <code>mvXxY</code> (mover o mouse) ou <code>ckXxY</code> (clicar).</p>
+  <div class="warn"><b>Clipes</b>Os vídeos de <code>test/</code> não estão no repositório; só <code>test/sub.srt</code> e <code>test/t_long.srt</code>. Traga os seus.</div>
+  <ul>
+    <li>Isolar um problema: <code>--hwdec=none</code>, <code>--no-sub</code>, <code>--no-audio</code>.</li>
+    <li>Sem GPU: <code>VOIDPLAYER_GPU=&lt;n&gt;</code> apontando para o lavapipe.</li>
+    <li>Windows: validação em Wine + lavapipe com <code>packaging/win/Dockerfile.vk</code>.</li>
+  </ul>
+</section>
+
+<section class="doc" id="limites"><h2><span class="num">Limites</span>11. Limitações conhecidas (0.2.1-alpha)</h2>
+  <ul>
+    <li>X11/XWayland apenas, sem Wayland nativo. Sem macOS.</li>
+    <li>Sem HDR tone-mapping nem legendas bitmap.</li>
+    <li>Sem display-resample nem troca de refresh (marco M4 parcial: só o cache de rede). Sem D3D11 zero-copy.</li>
+    <li>RAM acima da meta de 120 MB: ≈215 MB em software, ≈345 MB com NVDEC (o driver Vulkan responde por ~160 MB).</li>
+    <li>Windows verificado só no Wine + lavapipe; áudio e vsync em Windows real, ainda não.</li>
+    <li>Legendas não sobem quando a barra aparece.</li>
+  </ul>
+</section>
+</main>
+</div>
+<footer><span>Void Player · guia de uso</span><span>Fonte: código em <code>src/</code>, <code>docs/DESIGN.md</code>, <code>CLAUDE.md</code> e <code>README.md</code> do projeto · visual: <code>voidplayer/MASTER.md</code></span></footer>
+<dialog id="aiDialog" aria-label="Contexto para IA"><p>Seu navegador não deixou copiar sozinho. O texto abaixo está selecionado: use <kbd>Ctrl</kbd>+<kbd>C</kbd>.</p><textarea id="aiText" readonly></textarea><p><button type="button" class="btn ghost sm" id="aiClose">Fechar</button></p></dialog>
+<script>
+(function () {
+  'use strict';
+  var root = document.documentElement;
+  var rmq = window.matchMedia ? matchMedia('(prefers-reduced-motion: reduce)') : { matches: false };
+  function rm() { return rmq.matches; }
+  function store(k, v) {
+    try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch (e) { return null; }
+    return null;
+  }
+  function $(s, c) { return (c || document).querySelector(s); }
+  function $$(s, c) { return [].slice.call((c || document).querySelectorAll(s)); }
+  function toast(msg) {
+    var t = document.createElement('div'); t.className = 'toast'; t.setAttribute('role', 'status'); t.textContent = msg;
+    document.body.appendChild(t); setTimeout(function () { t.remove(); }, 1800);
+  }
+
+  /* ---------- modo + porta ---------- */
+  var modeBtns = $$('.seg button[data-mode]');
+  var dl = $('#doorL'), dr = $('#doorR'), busy = false, player = [];
+  function mode() { return root.getAttribute('data-mode') === 'dev' ? 'dev' : 'ia'; }
+  function setMode(m) {
+    root.setAttribute('data-mode', m);
+    store('voidplayer-guia-mode', m);
+    modeBtns.forEach(function (b) { b.setAttribute('aria-pressed', String(b.getAttribute('data-mode') === m)); });
+    if (m !== 'dev') player.forEach(function (p) { p.stop(); });
+  }
+  function switchMode(next) {
+    if (next === mode() || busy) return;
+    if (rm() || !dl || !dl.animate) { setMode(next); return; }
+    busy = true;
+    dl.style.display = dr.style.display = 'block';
+    var o = { duration: 280, easing: 'cubic-bezier(.7,0,.2,1)', fill: 'forwards' };
+    var a = dl.animate([{ transform: 'translateX(-101%)' }, { transform: 'translateX(0)' }], o);
+    dr.animate([{ transform: 'translateX(101%)' }, { transform: 'translateX(0)' }], o);
+    a.onfinish = function () {
+      setMode(next);
+      var b = dl.animate([{ transform: 'translateX(0)' }, { transform: 'translateX(-101%)' }], o);
+      dr.animate([{ transform: 'translateX(0)' }, { transform: 'translateX(101%)' }], o);
+      b.onfinish = function () {
+        dl.getAnimations().forEach(function (x) { x.cancel(); }); dr.getAnimations().forEach(function (x) { x.cancel(); });
+        dl.style.display = dr.style.display = 'none'; busy = false;
+      };
+    };
+  }
+  modeBtns.forEach(function (b) { b.addEventListener('click', function () { switchMode(b.getAttribute('data-mode')); }); });
+  setMode(store('voidplayer-guia-mode') === 'ia' ? 'ia' : 'dev');
+
+  /* ---------- botões de copiar ---------- */
+  function selectNode(el) {
+    var r = document.createRange(); r.selectNodeContents(el);
+    var s = window.getSelection(); s.removeAllRanges(); s.addRange(r);
+  }
+  function copyText(text, fallbackEl) {
+    function fb() { if (fallbackEl) { selectNode(fallbackEl); } toast('Selecionado: use Ctrl+C'); }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(function () { toast('Copiado'); }, fb);
+    } else { fb(); }
+  }
+  $$('pre').forEach(function (pre) {
+    var w = document.createElement('div'); w.className = 'codewrap';
+    pre.parentNode.insertBefore(w, pre); w.appendChild(pre);
+    var b = document.createElement('button'); b.type = 'button'; b.className = 'copy'; b.textContent = 'copiar';
+    b.setAttribute('aria-label', 'Copiar bloco de código');
+    b.addEventListener('click', function () { copyText(pre.innerText.replace(/\n$/, ''), pre); });
+    w.appendChild(b);
+  });
+
+  /* ---------- realce de JSON ---------- */
+  $$('pre code').forEach(function (c) {
+    var t = c.textContent;
+    if (!/^\s*[{\[]/.test(t)) return;
+    var h = t.replace(/&/g, '&amp;').replace(/</g, '&lt;');
+    h = h.replace(/("(?:[^"\\]|\\.)*")(\s*:)?/g, function (m, s, colon) { return '<span class="' + (colon ? 'k' : 's') + '">' + s + '</span>' + (colon || ''); });
+    c.innerHTML = h;
+  });
+
+  /* ---------- fluxos: diagrama + passo a passo ---------- */
+  var NS = 'http://www.w3.org/2000/svg';
+  
+  function el(tag, attrs, parent) {
+    var e = document.createElementNS(NS, tag);
+    Object.keys(attrs || {}).forEach(function (k) { e.setAttribute(k, attrs[k]); });
+    if (parent) parent.appendChild(e); return e;
+  }
+  function short(s, n) { return s.length > n ? s.slice(0, n - 1) + '…' : s; }
+
+  function buildPlayer(ol) {
+    var steps = $$(':scope > li.step', ol);
+    if (!steps.length) return;
+    var box = ol.parentNode;
+    var LANES = {}, ln = (ol.getAttribute('data-lanes') || '').split(',');
+    ln.forEach(function (p, i) { var kv = p.split(':'); LANES[kv[0]] = { x: Math.round(60 + i * (300 / Math.max(1, ln.length - 1))), n: kv[1] || kv[0] }; });
+    var aside = document.createElement('aside'); aside.className = 'player'; aside.setAttribute('aria-label', 'Diagrama de sequência do fluxo');
+    var rowH = 38, top = 46, H = top + steps.length * rowH + 10;
+    var svg = el('svg', { viewBox: '0 0 400 ' + H, role: 'img', 'aria-label': 'Sequência: ' + (ol.getAttribute('aria-label') || 'fluxo') });
+    Object.keys(LANES).forEach(function (k) {
+      var L = LANES[k];
+      el('line', { x1: L.x, y1: 34, x2: L.x, y2: H - 4, class: 'svg-lane' }, svg);
+      var t = el('text', { x: L.x, y: 22, 'text-anchor': 'middle', class: 'svg-name' }, svg); t.textContent = L.n;
+    });
+    var groups = steps.map(function (li, i) {
+      var from = LANES[li.getAttribute('data-from')], to = LANES[li.getAttribute('data-to')];
+      var y = top + i * rowH + 18, res = li.getAttribute('data-kind') === 'response' || li.getAttribute('data-branch');
+      var g = el('g', { 'data-i': i }, svg);
+      var sh = li.getAttribute('data-short') || li.getAttribute('data-path') || '';
+      var label = li.getAttribute('data-kind') === 'local' ? (sh || li.getAttribute('data-method')) : (li.getAttribute('data-method') || '') + ' ' + sh;
+      if (from === to) {
+        el('path', { d: 'M' + (from.x + 2) + ' ' + (y - 6) + ' h26 v14 h-24', class: 'svg-arrow' + (res ? ' res' : '') }, g);
+        el('polygon', { points: (from.x + 4) + ',' + (y + 8) + ' ' + (from.x + 12) + ',' + (y + 4) + ' ' + (from.x + 12) + ',' + (y + 12), class: 'svg-head' }, g);
+        var tt = el('text', { x: from.x + (from.x > 300 ? -2 : 34), y: y + 2, 'text-anchor': from.x > 300 ? 'end' : 'start', class: 'svg-txt' }, g);
+        tt.textContent = short(label, 18);
+      } else {
+        var dir = to.x > from.x ? 1 : -1, x1 = from.x + dir * 3, x2 = to.x - dir * 3;
+        el('line', { x1: x1, y1: y, x2: x2, y2: y, class: 'svg-arrow' + (res ? ' res' : '') }, g);
+        el('polygon', { points: x2 + ',' + y + ' ' + (x2 - dir * 8) + ',' + (y - 4) + ' ' + (x2 - dir * 8) + ',' + (y + 4), class: 'svg-head' }, g);
+        var mid = (x1 + x2) / 2;
+        var t2 = el('text', { x: mid, y: y - 5, 'text-anchor': 'middle', class: 'svg-txt' }, g); t2.textContent = short(label, 14);
+      }
+      var nn = el('text', { x: 6, y: y + 3, class: 'svg-n' }, g); nn.textContent = String(i + 1);
+      return g;
+    });
+    aside.appendChild(svg);
+    var ctl = document.createElement('div'); ctl.className = 'ctl';
+    var prev = mk('Anterior'), next = mk('Próximo'), play = mk('Reproduzir');
+    var count = document.createElement('span'); count.className = 'count';
+    ctl.appendChild(prev); ctl.appendChild(next); ctl.appendChild(play); ctl.appendChild(count);
+    var live = document.createElement('div'); live.className = 'sr'; live.setAttribute('aria-live', 'polite');
+    aside.appendChild(ctl); aside.appendChild(live);
+    box.appendChild(aside);
+    function mk(t) { var b = document.createElement('button'); b.type = 'button'; b.className = 'btn ghost sm'; b.textContent = t; return b; }
+
+    var cur = 0, timer = null;
+    function setActive(i, animate) {
+      cur = Math.max(0, Math.min(steps.length - 1, i));
+      steps.forEach(function (li, k) { li.classList.toggle('is-active', k === cur); });
+      groups.forEach(function (g, k) { g.setAttribute('class', k === cur ? 'act' : ''); });
+      count.textContent = (cur + 1) + ' / ' + steps.length;
+      prev.disabled = cur === 0; next.disabled = cur === steps.length - 1;
+      var li = steps[cur];
+      live.textContent = 'Passo ' + (cur + 1) + ' de ' + steps.length + ': ' + (li.getAttribute('data-method') || '') + ' ' + (li.getAttribute('data-path') || '');
+      if (animate && mode() === 'dev' && !rm() && li.animate) {
+        $$(':scope > *', li).forEach(function (c, j) {
+          c.animate([{ opacity: 0, transform: 'translateY(10px)' }, { opacity: 1, transform: 'none' }],
+            { duration: 360, delay: j * 70, easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'backwards' });
+        });
+      }
+    }
+    function stop() { if (timer) { clearInterval(timer); timer = null; } play.textContent = 'Reproduzir'; }
+    function start() {
+      if (cur >= steps.length - 1) setActive(0, true);
+      play.textContent = 'Parar';
+      timer = setInterval(function () {
+        if (cur >= steps.length - 1) { stop(); return; }
+        setActive(cur + 1, true); steps[cur].scrollIntoView({ block: 'nearest' });
+      }, 1100);
+    }
+    prev.addEventListener('click', function () { stop(); setActive(cur - 1, true); steps[cur].scrollIntoView({ block: 'nearest' }); });
+    next.addEventListener('click', function () { stop(); setActive(cur + 1, true); steps[cur].scrollIntoView({ block: 'nearest' }); });
+    play.addEventListener('click', function () { if (timer) stop(); else start(); });
+    steps.forEach(function (li, k) { li.addEventListener('click', function (e) { if (mode() === 'dev' && !e.target.closest('button,a,pre')) { stop(); setActive(k, true); } }); });
+    setActive(0, false);
+    player.push({ stop: stop });
+  }
+  $$('ol.flow').forEach(buildPlayer);
+
+  /* ---------- índice, busca ---------- */
+  var secs = $$('section.doc'), tocLinks = $$('.toc a');
+  if ('IntersectionObserver' in window) {
+    var io = new IntersectionObserver(function (es) {
+      es.forEach(function (e) {
+        if (e.isIntersecting) {
+          tocLinks.forEach(function (a) { a.removeAttribute('aria-current'); });
+          var a = $('.toc a[href="#' + e.target.id + '"]'); if (a) a.setAttribute('aria-current', 'true');
+        }
+      });
+    }, { rootMargin: '-20% 0px -70% 0px' });
+    secs.forEach(function (s) { io.observe(s); });
+  }
+  var q = $('#q'), qstat = $('#qstat');
+  var texts = secs.map(function (s) { return s.textContent.toLowerCase(); });
+  function filter() {
+    var v = q.value.trim().toLowerCase(), n = 0, first = null;
+    secs.forEach(function (s, i) {
+      var hit = !v || texts[i].indexOf(v) !== -1; if (hit && v) { n++; if (!first) first = s; }
+      s.classList.toggle('dim', !hit);
+      var li = $('.toc a[href="#' + s.id + '"]'); if (li) li.parentNode.classList.toggle('dim', !hit);
+    });
+    qstat.textContent = v ? (n + (n === 1 ? ' seção encontrada' : ' seções encontradas')) : '';
+    return first;
+  }
+  q.addEventListener('input', filter);
+  q.addEventListener('keydown', function (e) {
+    if (e.key === 'Enter') { var f = filter(); if (f) f.scrollIntoView(); }
+    if (e.key === 'Escape') { q.value = ''; filter(); q.blur(); }
+  });
+  document.addEventListener('keydown', function (e) {
+    if (e.key === '/' && !/INPUT|TEXTAREA/.test(document.activeElement.tagName)) { e.preventDefault(); q.focus(); }
+  });
+  (function () {
+    var d = $('.toc details'), mq = window.matchMedia ? matchMedia('(max-width:980px)') : null;
+    if (!d || !mq) return;
+    function sync() { d.open = !mq.matches; }
+    sync(); if (mq.addEventListener) mq.addEventListener('change', sync);
+  })();
+
+  /* ---------- copiar contexto para IA (Markdown) ---------- */
+  function inline(n) {
+    var s = '';
+    [].forEach.call(n.childNodes, function (c) {
+      if (c.nodeType === 3) s += c.textContent.replace(/\s+/g, ' ');
+      else if (c.nodeType === 1) {
+        var t = c.tagName;
+        if (t === 'CODE') s += '`' + c.textContent + '`';
+        else if (t === 'STRONG' || t === 'B') s += '**' + inline(c) + '**' + (c.parentNode.classList && c.parentNode.classList.contains('warn') && c.parentNode.firstElementChild === c ? ': ' : '');
+        else if (t === 'BR') s += '\n';
+        else if (c.classList.contains('copy')) { /* ignora */ }
+        else s += inline(c);
+      }
+    });
+    return s;
+  }
+  function walk(n, out) {
+    [].forEach.call(n.children, function (c) {
+      var t = c.tagName;
+      if (t === 'FIGURE' || t === 'IMG' || c.classList.contains('dev-only') || c.classList.contains('player') || c.classList.contains('arch') || c.classList.contains('copy') || t === 'SCRIPT' || t === 'STYLE') return;
+      if (/^H[1-4]$/.test(t)) out.push('#'.repeat(+t[1] + (t === 'H1' ? 0 : 0)) + ' ' + inline(c).trim() + '\n');
+      else if (t === 'P') out.push(inline(c).trim() + '\n');
+      else if (t === 'PRE') out.push('```\n' + c.textContent.replace(/\n$/, '') + '\n```\n');
+      else if (t === 'OL' && c.classList.contains('flow')) {
+        $$(':scope > li.step', c).forEach(function (li, i) {
+          out.push((i + 1) + '. **' + li.getAttribute('data-method') + ' ' + li.getAttribute('data-path') + '** (' +
+            li.getAttribute('data-from') + ' -> ' + li.getAttribute('data-to') + ')' + (li.getAttribute('data-branch') ? ' [' + li.getAttribute('data-branch') + ']' : ''));
+          var p = $('p', li); if (p) out.push('   ' + inline(p).trim());
+          var pr = $('pre', li); if (pr) out.push('\n```\n' + pr.textContent.replace(/\n$/, '') + '\n```');
+        });
+        out.push('');
+      }
+      else if (t === 'UL' || t === 'OL') {
+        $$(':scope > li', c).forEach(function (li, i) { out.push((t === 'OL' ? (i + 1) + '. ' : '- ') + inline(li).trim()); });
+        out.push('');
+      }
+      else if (t === 'TABLE') {
+        var rs = $$('tr', c).filter(function (r) { return !r.classList.contains('hide'); });
+        rs.forEach(function (r, i) {
+          var cells = $$('th,td', r).map(function (x) { return inline(x).trim().replace(/\|/g, '\\|'); });
+          out.push('| ' + cells.join(' | ') + ' |');
+          if (i === 0) out.push('|' + cells.map(function () { return '---'; }).join('|') + '|');
+        });
+        out.push('');
+      }
+      else if (c.classList.contains('arch-ia')) {
+        var parts = [];
+        $$('.node, .edge span', c).forEach(function (x) { parts.push(x.classList.contains('node') ? inline($('b', x)).replace(/\*\*/g, '') + ' ' + ($('small', x) ? $('small', x).textContent : '') : '--' + x.textContent + '-->'); });
+        out.push('Fluxo: ' + parts.join(' ').replace(/\s+/g, ' ').trim() + '\n');
+      }
+      else if (c.classList.contains('warn')) out.push('> ' + inline(c).trim().replace(/\n/g, ' ') + '\n');
+      else if (t === 'LABEL' || t === 'INPUT' || t === 'BUTTON' || t === 'DIALOG') return;
+      else walk(c, out);
+    });
+  }
+  function buildMarkdown() {
+    var out = ['<!-- Contexto para IA: guia de uso do Void Player (gerado de index.html) -->', ''];
+    walk($('main'), out);
+    return out.join('\n').replace(/\n{3,}/g, '\n\n');
+  }
+  var dlg = $('#aiDialog'), ta = $('#aiText');
+  $$('[data-act="copy-ai"]').forEach(function (b) {
+    b.addEventListener('click', function () {
+      var md = buildMarkdown();
+      function fb() { ta.value = md; if (dlg.showModal) dlg.showModal(); ta.focus(); ta.select(); }
+      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(md).then(function () { toast('Contexto copiado para a IA'); }, fb);
+      else fb();
+    });
+  });
+  var closeBtn = $('#aiClose'); if (closeBtn) closeBtn.addEventListener('click', function () { dlg.close(); });
+})();
+
+</script>
+</body>
+</html>

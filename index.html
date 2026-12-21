@@ -825,6 +825,30 @@ a { color: inherit; }
         </div>
       </a>
 
+      <!-- ░░ VOID PLAYER ░░ -->
+      <a class="plate" href="voidplayer/index.html" data-reveal style="--delay:360ms">
+        <svg class="plate__art" viewBox="0 0 400 180" fill="none" aria-hidden="true">
+          <circle class="halo" cx="200" cy="90" r="46" fill="#C9A227" opacity="0" style="filter:blur(26px)"/>
+          <!-- O anel segmentado -->
+          <circle class="lum" cx="200" cy="90" r="58" stroke="#8F7220" stroke-width="0.9" stroke-dasharray="70 12" opacity="0.6"/>
+          <circle class="lum" cx="200" cy="90" r="40" stroke="#C9A227" stroke-width="1.4"/>
+          <!-- O play no centro do vazio -->
+          <path d="M192 76 v28 l22 -14 z" stroke="#C9A227" stroke-width="1.2" stroke-linejoin="round"/>
+          <!-- A linha de progresso -->
+          <g stroke="#8F7220" stroke-width="0.8" opacity="0.55"><path d="M80 160 h240"/></g>
+          <path d="M80 160 h150" stroke="#C9A227" stroke-width="1.4"/>
+          <circle cx="230" cy="160" r="3" fill="#C9A227"/>
+        </svg>
+        <span class="plate__rom">V</span>
+        <h3 class="plate__name">Void Player</h3>
+        <p class="plate__role">O quadro não passa pela CPU</p>
+        <p class="plate__desc">Player de vídeo minimalista com renderer Vulkan e interface desenhada na GPU. Onde o driver permite, o quadro vai do decoder à tela sem tocar a RAM.</p>
+        <div class="plate__foot">
+          <span>Zig &middot; Vulkan</span>
+          <span class="plate__enter">Entrar <span>&rarr;</span></span>
+        </div>
+      </a>
+
     </div>
   </div>
 </section>
@@ -859,7 +883,7 @@ a { color: inherit; }
     <div class="craft" data-reveal>
       <div class="craft__cols">
         <p>Uma bottega renascentista não era um estúdio de gênio solitário: era oficina, com método, aprendizes e regras de ofício que vinham antes do talento. O desenho precedia a tinta. A proporção precedia o desenho. E o mestre respondia pela peça que saía porta afora.</p>
-        <p>Estes quatro programas seguem a mesma ordem. Cada um tem sua <strong>especificação canônica</strong> — documentos que valem mais do que aquilo que o código porventura esteja fazendo. Quando o comportamento muda, código e especificação mudam no mesmo commit. Não há peça que contradiga o seu desenho.</p>
+        <p>Estes cinco programas seguem a mesma ordem. Cada um tem sua <strong>especificação canônica</strong> — documentos que valem mais do que aquilo que o código porventura esteja fazendo. Quando o comportamento muda, código e especificação mudam no mesmo commit. Não há peça que contradiga o seu desenho.</p>
         <p>Nenhum deles é grande. Nenhum deles quer ser plataforma. Cada um resolve um problema que o autor realmente teve, e a documentação que você encontra aqui foi escrita a partir do código e das especificações — <em>nunca</em> a partir do arquivo leia-me, que costuma contar menos da metade.</p>
         <p>O que os une não é a linguagem, que varia, nem o domínio, que não se toca. É a recusa em afirmar aquilo que não se pode sustentar: uma porta cujo serviço não foi confirmado permanece <em>não identificada</em>, um PID inacessível permanece <em>requer root</em>, e um gráfico de memória nunca interpola o ponto que não mediu.</p>
       </div>
@@ -892,7 +916,7 @@ a { color: inherit; }
         <span class="sec__rom">III</span>
       </span>
       <h2 class="sec__title">Preceitos da casa</h2>
-      <p class="sec__lede">Valem para as quatro peças, e são o motivo de elas se parecerem apesar de não terem nada em comum.</p>
+      <p class="sec__lede">Valem para as cinco peças, e são o motivo de elas se parecerem apesar de não terem nada em comum.</p>
     </div>
 
     <ol class="tenets">
