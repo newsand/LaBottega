@@ -150,11 +150,13 @@ px em telas de toque. `cursor: pointer` em todo clicável. Nenhum emoji como íc
 1. Barra fixa: marca (chave em SVG) · busca · pílula Dev | IA · botão "Copiar contexto para IA".
 2. Entrada (só Dev): pintura do Janus em destaque e a regra de ouro.
 3. Índice lateral (sticky no desktop; gaveta no celular).
-4. Seções 1–12 do `README.md` + referência de endpoints, nesta ordem, com os fluxos como `ol.flow`.
-5. Rodapé com links para `README.md`, `MASTER.md` e as specs do Janus.
+4. Seções 1–13 do `README.md` + referência de endpoints, nesta ordem, com os fluxos como `ol.flow`.
+5. Rodapé com links para `README.md`, `MASTER.md` e as specs do Janus (`../janus/specs/`).
 
 Fluxos com diagrama/stepper: login, refresh, convite (criar + aceitar), magic link de login,
-recuperação de senha. Seções de referência (config, CRUD, erros, checklist, endpoints) usam
+recuperação de senha, API key (emitir + verificar). No fluxo de verificação de API key, a
+primeira raia do diagrama passa a se chamar "Sistema terceiro" (passos com
+`data-from`/`data-to="third"`; ator `third` no `janus-flows`); a posição das três raias não muda. Seções de referência (config, CRUD, erros, checklist, endpoints) usam
 tabelas e blocos de código.
 
 ## 6. Acessibilidade e responsividade

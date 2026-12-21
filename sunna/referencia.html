@@ -55,6 +55,7 @@
   "language": "rust",
   "edition": "2021",
   "license": "MIT",
+  "version": "1.2.1",
   "roots": {
     "core":      "crates/core        — engine, no UI, present on every branch",
     "app-egui":  "crates/app-egui    — branch main",
@@ -87,8 +88,11 @@
           <tr><td>sockets</td><td>LocalSocket[]</td><td>ordenado por alcance, depois por porta</td></tr>
           <tr><td>containers</td><td>Container[]</td><td>vazio quando Docker está em <code>skipped</code></td></tr>
           <tr><td>networks</td><td>DockerNetwork[]</td><td>só driver <code>bridge</code></td></tr>
+          <tr><td>images</td><td>DockerImage[]</td><td>imagens locais; <code>unused</code> marca as sem container</td></tr>
           <tr><td>disk</td><td>DiskBucket[]</td><td>uma linha por categoria do <code>docker system df</code></td></tr>
           <tr><td>findings</td><td>Finding[]</td><td>ordenado por severidade decrescente</td></tr>
+          <tr><td>edges</td><td>Edge[]</td><td>arestas do mapa, derivadas por <code>crate::topo</code>; vazio sem host nem rede (v1.2)</td></tr>
+          <tr><td>checks</td><td>Checkpoint[]</td><td>observações da varredura ativa; vazio quando ela não rodou (v1.2)</td></tr>
           <tr><td>skipped</td><td>string[]</td><td>um texto por coletor que não rodou, com o motivo</td></tr>
         </tbody>
       </table>
@@ -144,6 +148,7 @@
           <tr><td>discovery</td><td>Discovery[]</td><td>nunca vazio; toda origem que viu o host</td></tr>
           <tr><td>ports</td><td>Port[]</td><td>só as portas que o scan retornou</td></tr>
           <tr><td>mdns</td><td>MdnsService[]</td><td>serviços anunciados por este endereço</td></tr>
+          <tr><td>web</td><td>WebService[]</td><td>aplicações web deste host, inclusive as que só respondem com o <code>Host</code> certo atrás de proxy; cada uma com <code>status</code>, <code>origin</code> e <code>announced</code></td></tr>
           <tr><td>status</td><td>HostStatus</td><td>derivado dos findings que citam o host</td></tr>
           <tr><td>role</td><td>string</td><td>papel inferido por regra, nunca texto escrito à mão</td></tr>
           <tr><td>evidence</td><td>string[]</td><td>fatos observados que sustentam <code>role</code></td></tr>
@@ -231,7 +236,58 @@
 
   <section class="section">
     <div class="section__head">
-      <span class="section__number">VII &middot; Invariantes</span>
+      <span class="section__number">VII &middot; v1.2</span>
+      <h2>Mapa e varredura ativa</h2>
+    </div>
+
+    <h3>Edge</h3>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr><th>Campo</th><th>Tipo</th><th>Regra</th></tr>
+        </thead>
+        <tbody>
+          <tr><td>from</td><td>NodeRef</td><td>nó de origem</td></tr>
+          <tr><td>to</td><td>NodeRef</td><td>nó de destino</td></tr>
+          <tr><td>kind</td><td>EdgeKind</td><td><code>contains</code> (rede→host) &middot; <code>gateway</code> &middot; <code>exposes</code> (host→serviço/aplicação) &middot; <code>proxy_route</code> (host→aplicação por nome virtual) &middot; <code>docker_net</code> (rede Docker→container)</td></tr>
+          <tr><td>label</td><td>string</td><td>rótulo curto: serviço, porta, status, nome da rede</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p><code>NodeRef</code> é um de <code>lan</code>, <code>host(ip)</code>, <code>service(ip,port)</code>, <code>app(ip,name)</code>, <code>network(name)</code>, <code>container(name)</code>.</p>
+
+    <h3>Checkpoint</h3>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr><th>Campo</th><th>Tipo</th><th>Regra</th></tr>
+        </thead>
+        <tbody>
+          <tr><td>subject</td><td>string</td><td>alvo observado: URL do serviço ou <code>ip:porta</code></td></tr>
+          <tr><td>kind</td><td>CheckKind</td><td><code>exposed_dotenv</code> &middot; <code>exposed_git</code> &middot; <code>exposed_backup</code> &middot; <code>exposed_swagger</code> &middot; <code>cors_permissive</code> &middot; <code>missing_security_header</code> &middot; <code>cleartext_sensitive</code> &middot; <code>tls_expired</code> &middot; <code>tls_expiring_soon</code> &middot; <code>tls_self_signed</code> &middot; <code>default_credentials</code> &middot; <code>admin_panel_exposed</code></td></tr>
+          <tr><td>evidence</td><td>string</td><td>fato concreto: status, header, trecho</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>Um <code>Checkpoint</code> é só o fato. Severidade e texto saem de <code>crate::rules</code>, que transforma os checks em <code>Finding</code>.</p>
+
+    <h3>Operações novas</h3>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr><th>Operação</th><th>Tipo</th><th>Contrato</th></tr>
+        </thead>
+        <tbody>
+          <tr><td>run_checks</td><td>command</td><td><code>(&amp;ScanConfig, &amp;Snapshot)</code> &rarr; publica <code>Partial::Hosts</code> com os achados de exposição; erro <code>CmdError::NotFound("curl"/"openssl")</code>. Idempotente por efeito; não escreve no alvo; a sonda de credencial só roda se o <code>ScanConfig</code> a habilitou</td></tr>
+          <tr><td>derive_topology</td><td>query</td><td><code>(&amp;Snapshot) &rarr; Vec&lt;Edge&gt;</code>; pura, sem sondagem</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="section">
+    <div class="section__head">
+      <span class="section__number">VIII &middot; Invariantes</span>
       <h2>O que não muda</h2>
     </div>
 
@@ -252,7 +308,7 @@
           <tr><td>Finding</td><td><code>rule</code> e <code>evidence</code> não vazia, sempre</td></tr>
           <tr><td>Alvo da varredura</td><td>só a sub-rede da rota default; CIDR digitado é validado antes de virar argumento</td></tr>
           <tr><td>Disparo</td><td>sempre por ação do usuário; sem background, sem agendamento, sem boot</td></tr>
-          <tr><td>Escopo</td><td>não explora, não autentica, não testa credencial</td></tr>
+          <tr><td>Escopo</td><td>varredura ativa só na própria sub-rede e só de leitura (<code>GET</code>, handshake TLS, <code>connect</code>); nada sai da máquina; teste de credencial default só com opt-in por varredura, desligado por padrão</td></tr>
           <tr><td>Fluxo</td><td><code>Msg</code> &rarr; <code>update</code> &rarr; <code>Model</code> &rarr; View; <code>update</code> é a única que escreve</td></tr>
           <tr><td>Teste de parser</td><td>sobre fixture de saída real, com MAC e hostname anonimizados</td></tr>
           <tr><td>Teste de regra</td><td>caso positivo <strong>e</strong> negativo; sem o negativo não entra</td></tr>
@@ -266,7 +322,7 @@
 
   <section class="section">
     <div class="section__head">
-      <span class="section__number">VIII &middot; Persistência</span>
+      <span class="section__number">IX &middot; Persistência</span>
       <h2>A única exceção</h2>
     </div>
 
@@ -296,7 +352,7 @@
 
   <footer>
     <span><em>Sunna</em> &middot; Documentação</span>
-    <span>Outubro de 2026 &middot; MIT</span>
+    <span>Dezembro de 2026 &middot; v1.2.1 &middot; MIT</span>
   </footer>
 
 </div>

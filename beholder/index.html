@@ -294,11 +294,11 @@ dl.meta dd{margin:0;font:500 15px/1.3 var(--f-head);color:var(--accent)}
   <button type="button" class="btn ghost hide-sm" data-act="copy-ai">Copiar contexto para IA</button>
 </header>
 <div class="door l" id="doorL" aria-hidden="true"></div><div class="door r" id="doorR" aria-hidden="true"></div>
-<div class="hero dev-only"><img src="assets/beholder-hero.jpg" alt="O Beholder: um olho central flamejante cercado por tentáculos, cada um terminando em um olho ciano vigilante" width="1600" height="900"><div class="hero-in"><span class="eyebrow">Monitor de Processos &middot; Linux</span><h1>Beholder</h1><p>Muitos olhos sobre um só sistema. RSS, CPU e VRAM da NVIDIA observados em janela contínua — para quem caça vazamentos onde eles se escondem.</p><dl class="meta"><div><dt>Linguagem</dt><dd>Rust 1.75+</dd></div><div><dt>Interface</dt><dd>egui &middot; MCP stdio</dd></div><div><dt>Plataforma</dt><dd>Linux</dd></div><div><dt>Licença</dt><dd>MIT</dd></div><div><dt>Repositório</dt><dd><a href="https://github.com/newsand/Beholder" target="_blank" rel="noopener">newsand/Beholder</a></dd></div></dl></div></div>
+<div class="hero dev-only"><img src="assets/beholder-hero.jpg" alt="O Beholder: um olho central flamejante cercado por tentáculos, cada um terminando em um olho ciano vigilante" width="1600" height="900"><div class="hero-in"><span class="eyebrow">Monitor de Processos &middot; Linux</span><h1>Beholder</h1><p>Muitos olhos sobre um só sistema. RSS, CPU e VRAM da NVIDIA observados em janela contínua — para quem caça vazamentos onde eles se escondem.</p><dl class="meta"><div><dt>Versão</dt><dd>1.0.0</dd></div><div><dt>Linguagem</dt><dd>Rust 1.75+</dd></div><div><dt>Interface</dt><dd>egui &middot; MCP stdio</dd></div><div><dt>Plataforma</dt><dd>Linux</dd></div><div><dt>Licença</dt><dd>MIT</dd></div><div><dt>Repositório</dt><dd><a href="https://github.com/newsand/Beholder" target="_blank" rel="noopener">newsand/Beholder</a></dd></div></dl></div></div>
 <div class="layout" id="topo">
-<nav class="toc" aria-label="Índice"><details open><summary>Índice</summary><ol><li><a href="#capacidades">1. O que ele observa</a></li><li><a href="#primeiros-passos">2. Compilar e executar</a></li><li><a href="#descritor">3. Projeto</a></li><li><a href="#vocabulario">4. As métricas</a></li><li><a href="#amostragem">5. Janela, intervalo e redução</a></li><li><a href="#modelo-de-dados">6. Semântica do buffer</a></li><li><a href="#alvos">7. Como escolher o que observar</a></li><li><a href="#exportacao">8. Levando os dados embora</a></li><li><a href="#arquitetura">9. Arquitetura</a></li><li><a href="#mcp">10. Ferramentas</a></li><li><a href="#troca">11. Requisição e resposta</a></li><li><a href="#erros">12. Códigos</a></li><li><a href="#invariantes">13. O que não muda</a></li></ol></details></nav>
+<nav class="toc" aria-label="Índice"><details open><summary>Índice</summary><ol><li><a href="#capacidades">1. O que ele observa</a></li><li><a href="#primeiros-passos">2. Compilar e executar</a></li><li><a href="#atalhos">2b. Atalhos F4 / F5</a></li><li><a href="#descritor">3. Projeto</a></li><li><a href="#vocabulario">4. As métricas</a></li><li><a href="#amostragem">5. Janela, intervalo e redução</a></li><li><a href="#modelo-de-dados">6. Semântica do buffer</a></li><li><a href="#alvos">7. Como escolher o que observar</a></li><li><a href="#exportacao">8. Levando os dados embora</a></li><li><a href="#arquitetura">9. Arquitetura</a></li><li><a href="#mcp">10. Ferramentas</a></li><li><a href="#troca">11. Requisição e resposta</a></li><li><a href="#erros">12. Códigos</a></li><li><a href="#invariantes">13. O que não muda</a></li></ol></details></nav>
 <main id="main">
-  <section class="doc" id="intro" style="margin-top:32px"><div class="introgrid"><div class="intro-text"><div class="titlebar"><span class="eyebrow">Monitor de Processos &middot; Linux</span><h1>Beholder</h1><p>Muitos olhos sobre um só sistema. RSS, CPU e VRAM da NVIDIA observados em janela contínua — para quem caça vazamentos onde eles se escondem.</p><dl class="meta"><div><dt>Linguagem</dt><dd>Rust 1.75+</dd></div><div><dt>Interface</dt><dd>egui &middot; MCP stdio</dd></div><div><dt>Plataforma</dt><dd>Linux</dd></div><div><dt>Licença</dt><dd>MIT</dd></div><div><dt>Repositório</dt><dd><a href="https://github.com/newsand/Beholder" target="_blank" rel="noopener">newsand/Beholder</a></dd></div></dl></div>
+  <section class="doc" id="intro" style="margin-top:32px"><div class="introgrid"><div class="intro-text"><div class="titlebar"><span class="eyebrow">Monitor de Processos &middot; Linux</span><h1>Beholder</h1><p>Muitos olhos sobre um só sistema. RSS, CPU e VRAM da NVIDIA observados em janela contínua — para quem caça vazamentos onde eles se escondem.</p><dl class="meta"><div><dt>Versão</dt><dd>1.0.0</dd></div><div><dt>Linguagem</dt><dd>Rust 1.75+</dd></div><div><dt>Interface</dt><dd>egui &middot; MCP stdio</dd></div><div><dt>Plataforma</dt><dd>Linux</dd></div><div><dt>Licença</dt><dd>MIT</dd></div><div><dt>Repositório</dt><dd><a href="https://github.com/newsand/Beholder" target="_blank" rel="noopener">newsand/Beholder</a></dd></div></dl></div>
     <h2 style="border-top:0;padding-top:0" class="sr">Introdução</h2>
     <p>Beholder observa processos no Linux e guarda o que viu. Memória residente, uso de CPU e — quando há uma NVIDIA na máquina — a VRAM de cada processo, tudo numa janela de tempo que você escolhe. A mesma máquina de estado atende o painel gráfico e o modo MCP, de modo que um agente enxerga exatamente o que você enxerga.</p>
     <div class="warn"><b>Regra de ouro</b>Cada timestamp vem da amostra real que produziu aquele máximo ou último valor. O Beholder nunca interpola: o que está no gráfico aconteceu.</div>
@@ -346,11 +346,38 @@ dl.meta dd{margin:0;font:500 15px/1.3 var(--f-head);color:var(--accent)}
     <p>Sem janela. Lê requisições JSON-RPC de <code>stdin</code> e responde em <code>stdout</code> — o formato que um agente consome.</p>
     <pre data-kind="shell"><code>./beholder --mcp</code></pre>
 
-    <h3>Pacote Debian</h3>
-    <pre data-kind="shell"><code>./packaging/build-deb.sh
-sudo apt install ./dist/beholder_*.deb</code></pre>
+    <h3>Instalar no menu de aplicativos</h3>
+    <p>Copia o binário para <code>~/.local/bin/beholder</code>, o ícone em sete tamanhos (16 a 512 px) para <code>~/.local/share/icons/hicolor/</code> e uma entrada <code>.desktop</code> para <code>~/.local/share/applications/</code>. Só para o usuário atual, sem <code>sudo</code>.</p>
+    <pre data-kind="shell"><code>cargo build --release
+./packaging/install.sh</code></pre>
+    <p>A release <code>v1.0.0</code> também publica o binário pronto, em <code>.tar.gz</code>, <code>.zip</code> e avulso, com <code>SHA256SUMS</code>. Dentro do arquivo, o <code>install.sh</code> acha o binário na raiz e dispensa a compilação.</p>
 
-    <div class="warn"><b>Nota</b>O empacotamento exige <code>dpkg-dev</code>. Os ícones em <code>packaging/icons/</code> são gerados a partir da arte do projeto e só precisam ser refeitos se ela mudar.</div>
+    <h3>Pacote Debian (para o sistema todo)</h3>
+    <p>Alternativa ao <code>install.sh</code>: compila em release e empacota binário, ícones em todos os tamanhos hicolor e a entrada <code>.desktop</code> num <code>.deb</code>. As dependências de biblioteca saem do próprio binário; a NVIDIA fica como sugestão, não exigência.</p>
+    <pre data-kind="shell"><code>./packaging/build-deb.sh
+sudo apt install ./dist/beholder_*.deb
+sudo apt remove beholder        # para desinstalar</code></pre>
+
+    <div class="warn"><b>Nota</b>O empacotamento exige <code>dpkg-dev</code>. Os ícones ficam em <code>assets/icons/</code> e são gerados a partir de <code>assets/wallpaper.jpg</code> por <code>packaging/make-icons.py</code> (precisa do Pillow) — nos tamanhos pequenos, o recorte se aproxima do olho central para continuar legível. Só rode o script se a arte mudar: ele sobrescreve os ícones versionados.</div>
+
+    <h3>Ícone no dock</h3>
+    <p>A janela se identifica com o <code>app_id</code> <code>beholder</code>, o mesmo <code>StartupWMClass</code> do <code>.desktop</code>. É isso que faz o dock e a barra de tarefas — sobretudo no Wayland — mostrarem o ícone do Beholder em vez de um genérico. Os dois instaladores usam o mesmo <code>.desktop</code>.</p>
+</section>
+<section class="doc" id="atalhos"><h2><span class="num">Atalhos</span>2b. Recentralizar e recomeçar</h2>
+    <p>Depois de zoom ou arraste, o gráfico perde a referência e deixa de acompanhar a janela ao vivo. Dois atalhos devolvem a vista:</p>
+    <div class="tablewrap">
+      <table>
+        <thead>
+          <tr><th>Tecla</th><th>Efeito</th></tr>
+        </thead>
+        <tbody>
+          <tr><td>F4</td><td>Recentraliza os gráficos de RSS e VRAM: volta ao enquadramento automático e a acompanhar a janela. <strong>Não</strong> apaga amostras.</td></tr>
+          <tr><td>F5</td><td>Limpa o buffer (igual ao botão Clear — os alvos continuam) <strong>e</strong> faz o mesmo reset de vista do F4.</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>Os atalhos são ignorados enquanto um campo de texto tem o foco, como o de adicionar alvo. O botão Clear só limpa o buffer; não mexe na vista.</p>
+    <div class="warn"><b>Sem ferramenta MCP nova</b>A vista é estado de UI, não do <code>Model</code>. Para um agente, F5 equivale a <code>clear_buffer</code>; F4 não tem equivalente, porque não há gráfico no modo MCP.</div>
 </section>
 <section class="doc" id="descritor"><h2><span class="num">Descritor</span>3. Projeto</h2>    <pre data-kind="json"><code>{
   "name": "Beholder",
@@ -360,6 +387,7 @@ sudo apt install ./dist/beholder_*.deb</code></pre>
   "language": "rust",
   "rust_min_version": "1.75",
   "license": "MIT",
+  "version": "1.0.0",
   "entrypoints": {
     "gui":  "./beholder",
     "mcp":  "./beholder --mcp"
@@ -465,7 +493,7 @@ sudo apt install ./dist/beholder_*.deb</code></pre>
         </thead>
         <tbody>
           <tr><td>crates/core</td><td>Amostragem, buffer em anel, máquina de estado. Sem nenhuma dependência de UI.</td></tr>
-          <tr><td>crates/app</td><td>Casca egui. Apenas View e despacho de <code>Msg</code> — nenhuma lógica de domínio.</td></tr>
+          <tr><td>crates/app</td><td>Casca egui. Apenas View e despacho de <code>Msg</code> — nenhuma lógica de domínio. O módulo <code>commands</code> traduz os atalhos F4/F5 em reset de vista e <code>ClearBuffer</code>.</td></tr>
           <tr><td>Fluxo</td><td>Elm-style unidirecional: <code>Msg</code> &rarr; <code>update</code> &rarr; <code>Model</code> &rarr; View.</td></tr>
           <tr><td>NVML</td><td>Em processo, nunca por CLI. Latência baixa e ausência tratada com elegância.</td></tr>
         </tbody>

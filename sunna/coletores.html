@@ -34,7 +34,7 @@
   <header class="page-head">
     <p class="page-head__eyebrow">Guia &middot; 02</p>
     <h1>Coletores</h1>
-    <p class="lede">Seis coletores, e cada um existe por causa de um erro concreto que ele evita. Esta página é sobre esses erros — porque entender o que cada coletor recusa fazer explica melhor o produto do que listar o que ele faz.</p>
+    <p class="lede">Seis coletores — mais a varredura ativa e o mapa da v1.2 —, e cada um existe por causa de um erro concreto que ele evita. Esta página é sobre esses erros — porque entender o que cada coletor recusa fazer explica melhor o produto do que listar o que ele faz.</p>
   </header>
 
   <div class="ornament" aria-hidden="true"><span>&#10042;</span></div>
@@ -175,7 +175,44 @@
     <h3>O caso que motivou a feature</h3>
     <p>Um proxy reverso que roteia por domínio responde <strong>404 no IP nu</strong>, porque não existe rota para o IP. Um scan completo das 65.535 portas de um servidor com Jellyfin e Vaultwarden rodando não achou nenhum dos dois: a porta 80 estava aberta e respondia 404, e isso foi tudo que o scan viu.</p>
 
-    <p>Para esse caso, você digita o nome na aba Aplicações. O programa resolve pelo mDNS e, se não achar, pergunta o nome direto a cada host que já parece proxy sem rota, usando o cabeçalho <code>Host</code>.</p>
+    <p>Para esse caso, você digita o nome na aba Aplicações. O programa resolve pelo mDNS e, se não achar, pergunta o nome direto a cada host que já parece proxy sem rota, usando o cabeçalho <code>Host</code> (e o SNI, em porta TLS).</p>
+
+    <h3>De onde vêm os nomes (v1.2)</h3>
+    <p>Além do que você digita, a varredura colhe candidatos a nome virtual sozinha, sem catálogo e sem API de orquestrador. Cada registro guarda a sua <strong>origem</strong>:</p>
+
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr><th>Origem</th><th>Como o nome chega</th></tr>
+        </thead>
+        <tbody>
+          <tr><td>mDNS</td><td>nome da instância e hostname anunciados, via <code>avahi-browse</code> — não são mais descartados na leitura</td></tr>
+          <tr><td>certificado TLS</td><td>CN e SAN do certificado que a porta apresenta, via <code>openssl s_client</code></td></tr>
+          <tr><td>DNS/PTR</td><td>o que o resolvedor da máquina já sabe (<code>getent hosts</code>) e reverso mDNS (<code>avahi-resolve</code>)</td></tr>
+          <tr><td>SSDP</td><td>nomes de host embutidos no <code>LOCATION</code> das respostas a um M-SEARCH multicast</td></tr>
+          <tr><td>busca manual</td><td>o termo que você digitou</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <p>Na profundidade <strong>profunda</strong>, a varredura também testa esses nomes contra cada proxy, com <code>Host</code>/SNI.</p>
+
+    <h3>O que conta como achado</h3>
+    <div class="table-wrap">
+      <table class="table--cases">
+        <thead>
+          <tr><th>Dado</th><th>Então</th></tr>
+        </thead>
+        <tbody>
+          <tr><td>O nome respondeu HTTP — 200, mas também 401, 403, 404 ou página sem título</td><td>Entra na lista, com status e origem</td></tr>
+          <tr><td>O nome veio de um anúncio mDNS ou SSDP</td><td>Entra, mesmo sem resposta HTTP</td></tr>
+          <tr><td>Tentativa sem resposta (timeout ou recusa)</td><td><strong>Não</strong> entra — nem na aba Aplicações, nem no mapa, nem na confirmação da busca</td></tr>
+          <tr><td>Porta aberta que não fala HTTP</td><td>Continua no mapa como serviço, não como aplicação</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <p>A aba Aplicações agrupa por IP num acordeão: fechado, mostra IP, hostname e a contagem de apps &middot; portas; aberto, mostra os cartões com as respostas 200 primeiro. Uma busca ativa abre os grupos que casam.</p>
 
     <div class="note">
       <span class="note__label">A exceção à ausência de histórico</span>
@@ -201,6 +238,59 @@
     <p>Parar um container <strong>não</strong> pede confirmação, porque <code>docker start</code> desfaz. A pergunta fica reservada para o que não se desfaz — remover container, remover imagem, limpar. O critério é a reversibilidade, não a gravidade aparente.</p>
   </section>
 
+  <!-- A07 -->
+  <section class="section" id="varredura-ativa">
+    <div class="section__head">
+      <span class="section__number">a07 &middot; Sonda &middot; v1.2</span>
+      <h2>Varredura ativa</h2>
+    </div>
+
+    <p>A partir da v1.2 Sunna deixa de ser só mapeador passivo: sonda os serviços web já descobertos na sua rede atrás de exposição e configuração fraca, e cada observação vira achado pelo mesmo modelo de regra nomeada com evidência. Dispara pela aba Avançado.</p>
+
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr><th>Checagem</th><th>Como</th></tr>
+        </thead>
+        <tbody>
+          <tr><td>Arquivo exposto</td><td><code>GET</code> de <code>/.env</code>, <code>/.git/config</code>, <code>/.git/HEAD</code>, <code>/backup.sql</code>, <code>/.env.bak</code>, <code>/swagger.json</code>, <code>/openapi.json</code> — casando status <strong>e</strong> marcador no corpo</td></tr>
+          <tr><td>CORS permissivo</td><td><code>Origin</code> refletido com <code>Access-Control-Allow-Credentials: true</code></td></tr>
+          <tr><td>Cabeçalho de segurança</td><td>X-Frame-Options, X-Content-Type-Options, HSTS, CSP; flags <code>Secure</code>/<code>HttpOnly</code> do cookie</td></tr>
+          <tr><td>HTTP em claro</td><td>serviço sensível servido sem TLS</td></tr>
+          <tr><td>TLS</td><td>certificado vencido, a vencer ou self-signed, com datas lidas pelo <code>openssl</code></td></tr>
+          <tr><td>Painel administrativo</td><td>painel de administração acessível na LAN</td></tr>
+          <tr><td>Porta sensível</td><td>Redis, MongoDB, Elasticsearch, Memcached, Docker API 2375, VNC abertos na LAN — regra sobre a porta já coletada</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h3>O erro que ela evita</h3>
+    <p>Status 200 sozinho não prova exposição: muito proxy devolve 200 com uma página genérica para qualquer caminho. Por isso o achado exige o <strong>marcador</strong> no corpo — <code>DB_PASSWORD=</code> num <code>.env</code>, o cabeçalho de um <code>.git/config</code> — e a evidência traz status e marcador juntos.</p>
+
+    <div class="note note--rule">
+      <span class="note__label">Fronteiras não-negociáveis</span>
+      <p>Só host da própria sub-rede (ou do CIDR digitado e validado). Só por ação do usuário. Só leitura: <code>GET</code>, handshake TLS, <code>connect</code> TCP — nada altera o alvo. Nada sai da máquina: sem base de CVE online, o risco é derivado por regra. Resposta de terceiro é texto, nunca markup nem comando.</p>
+    </div>
+
+    <h3>Opt-in: credencial default</h3>
+    <p>O teste de credencial default (ex. <code>admin:admin</code>) em formulário de login HTTP vem <strong>desligado</strong>. Só roda quando você liga, por varredura, na aba Avançado — só na própria sub-rede, só formulário HTTP, nunca SSH ou banco. O consentimento fica no <code>ScanConfig</code> daquela varredura.</p>
+  </section>
+
+  <!-- C02 -->
+  <section class="section" id="mapa">
+    <div class="section__head">
+      <span class="section__number">c02 &middot; Tela &middot; v1.2</span>
+      <h2>Mapa da rede</h2>
+    </div>
+
+    <p>Tela nova no rail (<code>#mapa</code>): a topologia <code>rede → host → serviço/aplicação</code> derivada dos fatos já coletados, sem nenhuma sondagem nova. LAN no centro, hosts num anel ao redor (dois anéis acima de 14 hosts), gateway ancorado às 12h e destacado por forma — quadrado — além da cor.</p>
+
+    <p>Serviços e aplicações não flutuam soltos: ficam resumidos no nó do host como contagem e só se abrem em raios quando você seleciona o host, com o resto esmaecido. A seleção propaga para o inspetor e as outras telas; clicar de novo fecha.</p>
+
+    <h3>Por que sem física</h3>
+    <p>O layout é radial e determinístico — trigonometria pura em <code>egui::Painter</code>, sem crate de grafo. A mesma rede desenha sempre o mesmo mapa, e nada assenta em loop: o único movimento é a abertura dos serviços, um ease-out de ~140&nbsp;ms que honra <code>prefers-reduced-motion</code>. <code>petgraph</code> e <code>force_graph</code> foram descartados por isso.</p>
+  </section>
+
   <nav class="next" aria-label="Navegação entre páginas">
     <a class="next__link" href="inicio.html">
       <span class="next__dir">Anterior</span>
@@ -214,7 +304,7 @@
 
   <footer>
     <span><em>Sunna</em> &middot; Documentação</span>
-    <span>Outubro de 2026 &middot; MIT</span>
+    <span>Dezembro de 2026 &middot; v1.2.1 &middot; MIT</span>
   </footer>
 
 </div>
