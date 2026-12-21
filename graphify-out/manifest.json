@@ -1,0 +1,164 @@
+{
+  "sunna/assets/sunna.js": {
+    "mtime": 1791895103.7655978,
+    "seen": 1797881703.6852198,
+    "ast_hash": "d23f6653985dd794459155ed3fb0fbb2",
+    "semantic_hash": ""
+  },
+  "README.md": {
+    "mtime": 1792158743.463938,
+    "seen": 1797881703.6852288,
+    "ast_hash": "290fa519cbddc44a677574abc07102c4",
+    "semantic_hash": ""
+  },
+  "MASTER.md": {
+    "mtime": 1791918614.8836207,
+    "seen": 1797881703.6852255,
+    "ast_hash": "68134585910c1c921d644f7d60fedc89",
+    "semantic_hash": ""
+  },
+  "sunna/MASTER.md": {
+    "mtime": 1791895103.7644777,
+    "seen": 1797881703.6852493,
+    "ast_hash": "61a05f586712832b9ccd1d4b9fa4b93b",
+    "semantic_hash": ""
+  },
+  "janus/README.md": {
+    "mtime": 1792589917.2517288,
+    "seen": 1797881703.685244,
+    "ast_hash": "c51aac8ee61bf9ac6bdae6c4d7936472",
+    "semantic_hash": ""
+  },
+  "janus/MASTER.md": {
+    "mtime": 1791895103.7624776,
+    "seen": 1797881703.685241,
+    "ast_hash": "be8e60e88c6f78e48701a6b0ead01603",
+    "semantic_hash": ""
+  },
+  "assets/artifice.webp": {
+    "mtime": 1791917874.558072,
+    "seen": 1797881703.685277,
+    "ast_hash": "ae66a5ce3803c20709dfdf7b9a50ac2b",
+    "semantic_hash": ""
+  },
+  "assets/artifice-sm.webp": {
+    "mtime": 1791917875.280083,
+    "seen": 1797881703.685274,
+    "ast_hash": "79360ad22c3ef1a52f631af1371378bb",
+    "semantic_hash": ""
+  },
+  "beholder/assets/beholder-hero.jpg": {
+    "mtime": 1791896790.6322484,
+    "seen": 1797881703.6852798,
+    "ast_hash": "c6dc75404b4640b07b13d2be2d8777d0",
+    "semantic_hash": ""
+  },
+  "sunna/assets/hero-opt.jpg": {
+    "mtime": 1791895103.764936,
+    "seen": 1797881703.6852903,
+    "ast_hash": "5b2d4445f16d033f43fddf0ef53d8a18",
+    "semantic_hash": ""
+  },
+  "janus/image.jpg": {
+    "mtime": 1791895103.763546,
+    "seen": 1797881703.6852877,
+    "ast_hash": "534124a76cb4c6e873661c90ad983bd7",
+    "semantic_hash": ""
+  },
+  "janus/assets/janus-cover.jpg": {
+    "mtime": 1791895103.7630882,
+    "seen": 1797881703.6852822,
+    "ast_hash": "8fe8057fcf1a51dfaf195e12bc514a7f",
+    "semantic_hash": ""
+  },
+  "janus/assets/janus-retrato.jpg": {
+    "mtime": 1791895103.763546,
+    "seen": 1797881703.6852849,
+    "ast_hash": "89c8a2a4fd0c84f64cb016d87e2d091a",
+    "semantic_hash": ""
+  },
+  "sunna/assets/sunna.css": {
+    "mtime": 1791912981.934031,
+    "seen": 1797881703.685208,
+    "ast_hash": "5456f384813a580036f35c880e420a6b",
+    "semantic_hash": ""
+  },
+  "beholder/index.html": {
+    "mtime": 1791912743.2483056,
+    "seen": 1797881703.6852326,
+    "ast_hash": "dbd1cc48158de92e69fb0030978dfc14",
+    "semantic_hash": ""
+  },
+  "dedup/index.html": {
+    "mtime": 1791912969.5612159,
+    "seen": 1797881703.6852357,
+    "ast_hash": "c3a2805a26a137b7e0193e0807442580",
+    "semantic_hash": ""
+  },
+  "index.html": {
+    "mtime": 1797881647.6779904,
+    "seen": 1797881703.6852386,
+    "ast_hash": "36692329ca770748348c4b7de6dbf092",
+    "semantic_hash": ""
+  },
+  "janus/index.html": {
+    "mtime": 1792589927.744339,
+    "seen": 1797881703.6852467,
+    "ast_hash": "a2cca7a3ad5070dc7dadd32e74bd67aa",
+    "semantic_hash": ""
+  },
+  "sunna/achados.html": {
+    "mtime": 1791912383.2194276,
+    "seen": 1797881703.6852522,
+    "ast_hash": "d9d85bc60feca26c21eb2f83e5d5d58e",
+    "semantic_hash": ""
+  },
+  "sunna/arquitetura.html": {
+    "mtime": 1791912383.2196236,
+    "seen": 1797881703.685255,
+    "ast_hash": "ad16476ddaecf5bfb9825c9b183a754e",
+    "semantic_hash": ""
+  },
+  "sunna/coletores.html": {
+    "mtime": 1791912383.219805,
+    "seen": 1797881703.6852577,
+    "ast_hash": "049e588f58c9a1cd2d534f2a1b41d0af",
+    "semantic_hash": ""
+  },
+  "sunna/index.html": {
+    "mtime": 1791912981.9333446,
+    "seen": 1797881703.68526,
+    "ast_hash": "1b6e6acf65fdae2bfb14ef8c66c923d8",
+    "semantic_hash": ""
+  },
+  "sunna/inicio.html": {
+    "mtime": 1791912383.2200637,
+    "seen": 1797881703.6852636,
+    "ast_hash": "b7ea7c390d086557e1833f53758d2910",
+    "semantic_hash": ""
+  },
+  "sunna/referencia.html": {
+    "mtime": 1791912383.220213,
+    "seen": 1797881703.6852663,
+    "ast_hash": "a2cb413c602c3ab6034b8e5cd0e135d1",
+    "semantic_hash": ""
+  },
+  "voidplayer/MASTER.md": {
+    "mtime": 1797881634.1647635,
+    "seen": 1797881703.6852689,
+    "ast_hash": "128292c363036e1bb3f05d0bd3701b78",
+    "semantic_hash": ""
+  },
+  "voidplayer/index.html": {
+    "mtime": 1797881673.464638,
+    "seen": 1797881703.6852713,
+    "ast_hash": "37f0568bec586c4ae93508263e6539ac",
+    "semantic_hash": ""
+  },
+  "voidplayer/assets/voidplayer-hero.png": {
+    "mtime": 1797881513.189129,
+    "seen": 1797881703.6852927,
+    "ast_hash": "15555afb8bd5dcc2c79ea668eb15d37e",
+    "semantic_hash": ""
+  }
+}
