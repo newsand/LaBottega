@@ -61,7 +61,7 @@
     <p><code>core</code> existe em toda branch. Cada casca existe apenas na sua. As duas consomem o mesmo <code>Snapshot</code> e a mesma máquina de estado — diferem só na View.</p>
 
     <h3>Unidade de trabalho</h3>
-    <p>No <code>core</code>, a unidade é a <strong>operação nomeada</strong>: uma função pública com entrada explícita e efeito declarado. Coletor é <em>query</em> sobre o sistema operacional; <code>scan::run</code> é o único <em>command</em>.</p>
+    <p>No <code>core</code>, a unidade é a <strong>operação nomeada</strong>: uma função pública com entrada explícita e efeito declarado. Coletor é <em>query</em> sobre o sistema operacional; os <em>commands</em> são <code>scan::run</code> e as etapas que publicam resultado parcial — <code>run_ports</code>, <code>run_web</code> e, desde a v1.2, <code>run_checks</code>, a varredura ativa. <code>derive_topology</code> é query pura: deriva as arestas do mapa do <code>Snapshot</code>, sem sondar nada.</p>
 
     <p>Nas cascas, a unidade é a <strong>tela</strong>. Nenhuma das duas guarda estado paralelo ao <code>Model</code>.</p>
   </section>
@@ -104,14 +104,14 @@ worker de scan ─┘  (PhaseChanged, ScanFinished, ScanFailed)</code></pre>
         </thead>
         <tbody>
           <tr><td>core</td><td>L0 &mdash; um arquivo por coletor, funções livres</td><td>L1 quando um coletor passar de ~200 linhas ou ganhar 3+ helpers privados</td></tr>
-          <tr><td>app-egui</td><td>W1 &mdash; view fatiada em <code>app</code>, <code>views</code>, <code>widgets</code></td><td>W2 quando um arquivo de tela passar de ~400 linhas</td></tr>
+          <tr><td>app-egui</td><td>W2 &mdash; uma tela por arquivo quando ela cresce: <code>app</code>, <code>views</code>, <code>widgets</code>, <code>mapa</code></td><td>próxima tela que passar de ~400 linhas ganha arquivo próprio</td></tr>
           <tr><td>app-tauri</td><td>W0 &mdash; um <code>index.html</code> e um <code>main.js</code></td><td>W1 quando <code>main.js</code> passar de ~400 linhas ou surgir um 3º módulo de view</td></tr>
         </tbody>
       </table>
     </div>
 
     <h3>Histórico</h3>
-    <p>A única subida de nível até agora foi medida, não estimada: em 26 de setembro de 2026, <code>app.rs</code> da casca egui mediu <strong>784 linhas</strong>, acima do gatilho de ~400 — e só então W0 virou W1.</p>
+    <p>As subidas de nível foram medidas, não estimadas. Em 26 de setembro de 2026, <code>app.rs</code> da casca egui mediu <strong>784 linhas</strong>, acima do gatilho de ~400 — e só então W0 virou W1. Em 8 de dezembro de 2026, a tela de Mapa da rede nasceu em <code>mapa.rs</code> em vez de empurrar <code>views.rs</code> acima do mesmo gatilho — W1 virou W2.</p>
   </section>
 
   <section class="section">
@@ -132,6 +132,7 @@ worker de scan ─┘  (PhaseChanged, ScanFinished, ScanFailed)</code></pre>
           <tr><td>PID ausente é <code>"requer root"</code></td><td>Deduzir dono de socket pelo <code>ps</code> aponta o processo errado quando há homônimos.</td></tr>
           <tr><td>MAC localmente administrado zera o fabricante</td><td>Exibir OUI de MAC inventado é afirmar algo falso.</td></tr>
           <tr><td>Coletor ausente vira <code>skipped</code> com motivo</td><td>Seção vazia muda comunica "nada aqui" quando a verdade é "não foi possível olhar".</td></tr>
+          <tr><td>Varredura ativa só na própria sub-rede, só leitura</td><td><code>GET</code>, handshake TLS, <code>connect</code> TCP, disparados pelo usuário; nada sai da máquina; sonda agressiva só com opt-in por varredura (v1.2).</td></tr>
           <tr><td>Dependência nova só se listada na especificação</td><td>O conjunto de bibliotecas foi decidido antes, em <code>00-brief.md</code> e <code>07-ui.md</code>.</td></tr>
         </tbody>
       </table>
@@ -192,7 +193,7 @@ worker de scan ─┘  (PhaseChanged, ScanFinished, ScanFailed)</code></pre>
 
   <footer>
     <span><em>Sunna</em> &middot; Documentação</span>
-    <span>Outubro de 2026 &middot; MIT</span>
+    <span>Dezembro de 2026 &middot; v1.2.1 &middot; MIT</span>
   </footer>
 
 </div>

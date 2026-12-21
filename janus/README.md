@@ -201,8 +201,8 @@ tokens ainda) — ver [§10](#10-2fa-opcional).
 
 **Falha de autenticação é uma só.** Usuário inexistente, usuário sem senha (convite não
 aceito), senha errada e **conta desabilitada** respondem todos `401 {"error":"invalid
-credentials"}` — mesmo status, mesmo código, mesmo corpo, mesmo custo de tempo (sempre um
-bcrypt). **Não existe `account disabled` na resposta de login.** Consequências pro seu
+credentials"}` — mesmo status, mesmo código, mesmo corpo, mesmo custo de tempo (sempre uma
+verificação Argon2id, com hash fictício quando não há hash real). **Não existe `account disabled` na resposta de login.** Consequências pro seu
 produto:
 
 - Seu backend **não pode** criar uma resposta diferente para "conta desativada". Se o
@@ -218,6 +218,16 @@ produto:
   certa em conta desabilitada não emite token e não mexe no lockout.
 - O refresh de usuário desabilitado responde `401 invalid refresh token` (antes:
   `account disabled`).
+- **`503 {"error":"server busy"}` com `Retry-After: 1`** (desde a 1.2.0): a fila de hash de
+  senha está cheia (`PASSWORD_HASH_CONCURRENCY` slots, espera máxima `PASSWORD_HASH_WAIT`,
+  padrão 2 s). É igual para e-mail existente e inexistente, **não conta no lockout** e não é
+  erro de credencial: espere o `Retry-After` e tente de novo. Não mostre "senha incorreta".
+
+**Hash de senha (1.2.0).** Senhas novas são Argon2id (m=19456 KiB, t=2, p=1 — o mínimo
+OWASP), em string PHC `$argon2id$v=19$...`. Hashes bcrypt antigos continuam valendo e são
+refeitos em Argon2id no próximo login bem-sucedido. Saiu o limite de 72 bytes do bcrypt.
+Durante a transição, uma conta ainda em bcrypt leva ~197 ms no login contra ~20 ms dos
+outros casos — limitação aceita pelo Janus até a transição acabar.
 
 Contrato: `../janus/specs/03-features/feature-auth.md` e `../janus/specs/04-contracts.md`.
 
@@ -357,7 +367,8 @@ conta como não informado.
 `password` é opcional aqui — sem ela o usuário fica sem `password_hash` (útil pro fluxo
 de invite: cria-se o usuário sem senha, e só o accept do invite define a senha). Se vier,
 precisa ter **8+ caracteres** (`400 {"error":"password must be at least 8 characters"}`).
-E-mail já cadastrado → `409 email already exists`.
+E-mail já cadastrado → `409 email already exists`. Com senha, a fila de hash cheia →
+`503 {"error":"server busy"}` + `Retry-After: 1` (nada é gravado).
 Resposta `201`:
 ```json
 { "id": "<uuid>", "email": "...", "nome": "...", "created_at": "..." }
@@ -537,7 +548,8 @@ Internamente ele:
    `password` precisa ter 8+ caracteres; `nome` é opcional (vazio → o Janus usa o e-mail
    do convite). Erros: `401 invalid or expired invite` (token desconhecido, usado ou
    expirado), `409 account already exists` (o e-mail já tem conta **com senha**),
-   `400 invalid request`.
+   `400 invalid request`, `503 server busy` (fila de hash de senha cheia, com
+   `Retry-After: 1`; o convite não é consumido, pode tentar de novo).
 3. descobre o convite local pelo `user_id` → e-mail (`GET /v1/users/:id`) e cria o
    `Profile` local (`id = user_id`, `role` = a que foi escolhida no passo 7.1), gera
    qualquer dado inicial do seu produto;
@@ -632,7 +644,9 @@ POST /v1/password/reset    (público, rate-limited)
 { "token": "a1b2c3...", "new_password": "novaSenha123" }
 ```
 `new_password` precisa de 8+ caracteres. Sucesso: `200 {"message":"password reset
-successful"}`; token inválido/expirado → `401 {"error":"invalid or expired token"}`.
+successful"}`; token inválido/expirado → `401 {"error":"invalid or expired token"}`;
+fila de hash cheia → `503 {"error":"server busy"}` com `Retry-After: 1` (o token **não** é
+consumido: pode tentar de novo).
 Troca a senha, consome o token, **revoga todas as famílias de refresh token** do
 usuário (força novo login em todo lugar). Não há role/Profile envolvido aqui.
 
@@ -655,7 +669,8 @@ Só implemente se seu produto realmente For usar. Fluxo (ver
    ```
    que aí sim devolve os tokens normais.
 3. **Desativar:** `POST /v1/me/2fa/disable` com `{"password": "..."}` **ou**
-   `{"code": "..."}` (reauth — sessão roubada sozinha não desliga 2FA).
+   `{"code": "..."}` (reauth — sessão roubada sozinha não desliga 2FA). Com `password`,
+   pode vir `503 server busy` (fila de hash cheia, `Retry-After: 1`).
 
 Nada disso toca em `Profile`/role — é inteiramente gerenciado pelo janus.
 
@@ -690,7 +705,7 @@ Regras que não mudam:
 
 | Campo | O que é |
 |---|---|
-| `key` | a chave crua: `jns_` + 64 hex. **Aparece uma única vez**, no `201` do create. O Janus guarda só o SHA-256 |
+| `key` | a chave crua: `jns_` + 64 hex. **Aparece uma única vez**, no `201` do create. O Janus guarda só o hash BLAKE3 |
 | `owner_user_id` | UUID do usuário dono (precisa existir e estar ativo). A chave age **em nome** dele |
 | `audience` | texto (1–100) que amarra a chave a um produto/uso, ex. `"crazy-api"`. O verify só aceita a chave com a mesma `audience` |
 | `audience_type` | por enquanto só `"text"` (reservado para um 2º tipo de verificação) |
@@ -776,11 +791,14 @@ Inválida → **sempre o mesmo** `401 {"error":"invalid api key"}`: sem prefixo 
 desconhecida, revogada, expirada, dono desativado ou `audience` diferente. Não tente
 distinguir o motivo, e devolva ao terceiro também um `401` genérico.
 
-O verify é só leitura (um SHA-256 + um `SELECT` indexado), mas é um round-trip a cada
-chamada. Padrão recomendado (`../janus/Janus API Key.md`):
+O verify é praticamente só leitura (um BLAKE3, mais um SHA-256 durante a transição, e um
+`SELECT` indexado), mas é um round-trip a cada chamada. A única escrita é única por chave:
+uma chave criada antes da 1.2.0 (`hash_alg = 'sha256'`) é convertida para BLAKE3 no
+primeiro verify válido, sem mudar nada para quem chama. Padrão recomendado
+(`../janus/Janus API Key.md`):
 
-- **Cache curto (30–60 s)** do resultado do verify, indexado pelo **SHA-256 da chave**
-  (nunca pela chave crua). Revogação passa a valer em até esse TTL.
+- **Cache curto (30–60 s)** do resultado do verify, indexado por um **hash da chave**
+  (SHA-256 ou BLAKE3, tanto faz no seu lado — nunca pela chave crua). Revogação passa a valer em até esse TTL.
 - **Falhar fechado:** se o Janus não responder e não houver cache, devolva `503` —
   nunca libere por padrão.
 - Os dois caminhos viram o mesmo "principal" antes do handler, e cada rota decide se
@@ -854,7 +872,7 @@ PATCH /v1/api-keys/:id                 { "name": "novo nome", "audience": "crazy
 ## 12. Erros, rate limit e lockout
 
 - Erros do Janus vêm como `{"error": "mensagem"}` com o status HTTP apropriado
-  (400/401/403/404/409/429/500). Repasse o `error` pro seu frontend quando fizer proxy
+  (400/401/403/404/409/429/500/503). Repasse o `error` pro seu frontend quando fizer proxy
   (ver `crazy-back/features/auth/handler.go` — todo handler de proxy relay o body de
   erro do upstream). O proxy repassa **status e corpo** como vieram: por exemplo, o
   `429 account temporarily locked` do lockout chega ao front como 429, não como 401
@@ -894,6 +912,7 @@ PATCH /v1/api-keys/:id                 { "name": "novo nome", "audience": "crazy
 | `422` | `body must contain {{link}}` | convite, magic link ou recuperação sem `{{link}}` |
 | `429` | `account temporarily locked` | lockout de conta |
 | `429` | `rate limit exceeded` | rate limit por IP + rota |
+| `503` | `server busy` | fila de hash de senha cheia (`Retry-After: 1`): login, `POST /v1/users` com senha, accept de convite, reset de senha, desligar 2FA com senha. Tente de novo; nada foi gravado |
 
 ---
 
@@ -922,7 +941,7 @@ PATCH /v1/api-keys/:id                 { "name": "novo nome", "audience": "crazy
 - [ ] Em produção, `MAILER_STUB=false` com provedor (`smtp` ou `sendpulse`),
       `MAIL_FROM_EMAIL` e `APP_BASE_URL` configurados.
 - [ ] (Se usar API keys) a chave crua é mostrada uma vez e nunca gravada/logada; o
-      middleware separa `jns_` (verify no Janus, com cache curto por SHA-256 e falha
+      middleware separa `jns_` (verify no Janus, com cache curto por hash da chave e falha
       fechada em `503`) de `eyJ` (JWT local); o verify manda sempre a `audience` do seu
       produto; a autorização da chave é decidida no seu backend.
 - [ ] Endpoint de accept-invite do seu backend é público (sem JWT) mas o resto do
@@ -936,7 +955,7 @@ PATCH /v1/api-keys/:id                 { "name": "novo nome", "audience": "crazy
 
 | Método | Rota | Auth | Uso típico no seu backend |
 |---|---|---|---|
-| GET | `/v1/health` (e `/health`) | nenhuma | healthcheck: `{"status":"ok","version":"…","database":"ok"\|"error"}` |
+| GET | `/v1/health` (e `/health`) | nenhuma | healthcheck: `{"status":"ok","version":"1.2.0","database":"ok"\|"error"}` (versão = env `VERSION`) |
 | POST | `/v1/auth/login` | nenhuma | proxy direto |
 | POST | `/v1/auth/refresh` | nenhuma | proxy direto |
 | POST | `/v1/auth/logout` | Bearer access | proxy direto |

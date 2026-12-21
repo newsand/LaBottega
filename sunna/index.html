@@ -39,7 +39,7 @@
 
     <p class="page-head__eyebrow">Mapa de rede &middot; Desktop Linux</p>
     <h1>Sunna</h1>
-    <p class="lede">A rede que esta máquina enxerga e os serviços que ela mesma expõe. Sunna varre a sub-rede da rota default, lê os sockets em escuta, pergunta ao Docker o que está rodando — e de tudo que coletou, regras nomeadas derivam achados. Nenhuma conclusão aparece sem a evidência que a sustenta ao lado.</p>
+    <p class="lede">A rede que esta máquina enxerga e os serviços que ela mesma expõe. Sunna varre a sub-rede da rota default, lê os sockets em escuta, pergunta ao Docker o que está rodando, e — desde a v1.2 — sonda ativamente os serviços da sua própria rede atrás de exposição e configuração fraca. De tudo que coletou, regras nomeadas derivam achados. Nenhuma conclusão aparece sem a evidência que a sustenta ao lado.</p>
 
     <div class="hero__meta">
       <div>
@@ -49,6 +49,10 @@
       <div>
         <span class="hero__meta-label">Cascas</span>
         <span class="hero__meta-value">egui &middot; Tauri</span>
+      </div>
+      <div>
+        <span class="hero__meta-label">Versão</span>
+        <span class="hero__meta-value">1.2.1</span>
       </div>
       <div>
         <span class="hero__meta-label">Plataforma</span>
@@ -77,7 +81,7 @@
       <h2>O que ela enxerga</h2>
     </div>
 
-    <p>Seis coletores independentes. Nenhum derruba a varredura ao faltar: coletor indisponível entra em <code>skipped</code> com o motivo escrito, e a interface diz isso em vez de mostrar seção vazia.</p>
+    <p>Seis coletores independentes, mais a varredura ativa e o mapa da v1.2. Nenhum derruba a varredura ao faltar: coletor indisponível entra em <code>skipped</code> com o motivo escrito, e a interface diz isso em vez de mostrar seção vazia.</p>
 
     <div class="grid">
       <a class="card" href="coletores.html#hosts">
@@ -98,7 +102,15 @@
       </a>
       <a class="card" href="coletores.html#aplicacao">
         <h4>Identificação de aplicação</h4>
-        <p>Não "8000/tcp open http", mas <em>Coolify</em> — lido do <code>&lt;title&gt;</code> da resposta, sem catálogo de nomes.</p>
+        <p>Não "8000/tcp open http", mas <em>Coolify</em> — lido do <code>&lt;title&gt;</code> da resposta, sem catálogo de nomes. Nomes virtuais vêm de mDNS, certificado TLS, DNS/PTR e SSDP.</p>
+      </a>
+      <a class="card" href="coletores.html#varredura-ativa">
+        <h4>Varredura ativa <small>v1.2</small></h4>
+        <p><code>.env</code> e <code>.git</code> servidos, CORS permissivo, cabeçalho de segurança ausente, TLS vencido — sondas de leitura, só na sua sub-rede, disparadas por você.</p>
+      </a>
+      <a class="card" href="coletores.html#mapa">
+        <h4>Mapa da rede <small>v1.2</small></h4>
+        <p>A topologia <code>rede → host → serviço</code> num mapa radial: LAN no centro, hosts no anel, gateway às 12h.</p>
       </a>
       <a class="card" href="coletores.html#acoes">
         <h4>Ações no Docker</h4>
@@ -141,8 +153,8 @@
     <p>Dado velho é para ser recoletado, não exibido — foi decisão explícita de quem pediu o projeto. A única coisa que sobrevive ao fechamento do programa são os nomes de aplicação que você confirmou e os rótulos que você escreveu, guardados em <code>$XDG_CONFIG_HOME/sunna/apps.json</code> apenas para você não ter que redigitar.</p>
 
     <div class="note">
-      <span class="note__label">O que ela não é</span>
-      <p>Sunna não explora, não autentica, não testa credencial e não envia payload além do que o <code>nmap -sV</code> precisa para identificar um serviço. Não há varredura em segundo plano, agendada, nem no boot: toda varredura parte de uma ação sua.</p>
+      <span class="note__label">Até onde ela vai</span>
+      <p>Desde a v1.2 Sunna sonda ativamente — mas só a sub-rede que você administra, só por ação sua (sem segundo plano, agendamento ou boot), e só com sondas de leitura: <code>GET</code>, handshake TLS, <code>connect</code> TCP. Nada sai da máquina: não há consulta de CVE online nem telemetria. O teste de credencial default é opt-in por varredura e vem desligado.</p>
     </div>
   </section>
 
@@ -155,7 +167,7 @@
 
   <footer>
     <span><em>Sunna</em> &middot; Documentação</span>
-    <span>Outubro de 2026 &middot; MIT</span>
+    <span>Dezembro de 2026 &middot; v1.2.1 &middot; MIT</span>
   </footer>
 
 </div>

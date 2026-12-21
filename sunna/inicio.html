@@ -74,7 +74,9 @@ cargo run -p sunna-core --example scan -- --privileged</code></pre>
         <tbody>
           <tr><td>nmap</td><td>sim</td><td>Descoberta de hosts e varredura de portas</td></tr>
           <tr><td>iproute2</td><td>sim</td><td><code>ip</code> para a rota default, <code>ss</code> para os sockets em escuta</td></tr>
-          <tr><td>avahi-utils</td><td>não</td><td>Anúncios mDNS da rede local</td></tr>
+          <tr><td>curl</td><td>não</td><td>Sondas HTTP: identificação de aplicação e varredura ativa</td></tr>
+          <tr><td>openssl</td><td>não</td><td>Nomes CN/SAN dos certificados e datas de validade na varredura ativa</td></tr>
+          <tr><td>avahi-utils</td><td>não</td><td>Anúncios mDNS da rede local e resolução reversa de nomes</td></tr>
           <tr><td>docker</td><td>não</td><td>Containers, redes bridge e ocupação de disco</td></tr>
           <tr><td>ieee-data</td><td>não</td><td>Base OUI local, para traduzir MAC em fabricante</td></tr>
         </tbody>
@@ -159,7 +161,7 @@ cargo run -p sunna-core --example scan -- --privileged</code></pre>
 
   <footer>
     <span><em>Sunna</em> &middot; Documentação</span>
-    <span>Outubro de 2026 &middot; MIT</span>
+    <span>Dezembro de 2026 &middot; v1.2.1 &middot; MIT</span>
   </footer>
 
 </div>

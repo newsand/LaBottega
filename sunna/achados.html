@@ -126,7 +126,7 @@
       <h2>Sobre o que as regras falam</h2>
     </div>
 
-    <p>As regras de achado consomem o que os quatro coletores de leitura produziram:</p>
+    <p>As regras de achado consomem o que os coletores de leitura e a varredura ativa produziram:</p>
 
     <div class="table-wrap">
       <table>
@@ -138,9 +138,37 @@
           <tr><td>a02 &middot; portas</td><td>Portas e confirmação de serviço &mdash; telnet aberto, banco alcançável pela rede</td></tr>
           <tr><td>a03 &middot; sockets</td><td>Serviços locais &mdash; bind exposto que deveria ser loopback</td></tr>
           <tr><td>a04 &middot; docker</td><td>Containers, redes e disco &mdash; ciclo de reinício, bridge órfã</td></tr>
+          <tr><td>a07 &middot; varredura ativa</td><td>Exposição e configuração &mdash; <code>.env</code> servido, CORS permissivo, TLS vencido (v1.2)</td></tr>
         </tbody>
       </table>
     </div>
+
+    <h3>As regras da varredura ativa (v1.2)</h3>
+    <p>Cada observação da sonda é um <code>Checkpoint</code> — só o fato. Severidade e título são decididos em <code>crate::rules</code>, nunca escritos para um alvo específico. Observações do mesmo tipo sobre o mesmo alvo viram um achado só, para não repetir um cartão por cabeçalho faltante.</p>
+
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr><th>rule</th><th>Severidade</th><th>Título</th></tr>
+        </thead>
+        <tbody>
+          <tr><td>exposed_dotenv</td><td>crit</td><td>Arquivo .env exposto na web</td></tr>
+          <tr><td>default_credentials_enabled</td><td>crit</td><td>Credencial default aceita no login (só com opt-in)</td></tr>
+          <tr><td>exposed_git</td><td>warn</td><td>Repositório .git acessível na web</td></tr>
+          <tr><td>exposed_backup</td><td>warn</td><td>Arquivo de backup acessível na web</td></tr>
+          <tr><td>cors_permissive</td><td>warn</td><td>CORS permissivo com credenciais</td></tr>
+          <tr><td>cleartext_sensitive</td><td>warn</td><td>Serviço sensível em HTTP sem TLS</td></tr>
+          <tr><td>tls_expired</td><td>warn</td><td>Certificado TLS vencido</td></tr>
+          <tr><td>admin_panel_exposed</td><td>warn</td><td>Painel administrativo acessível</td></tr>
+          <tr><td>exposed_swagger</td><td>info</td><td>Documentação de API aberta</td></tr>
+          <tr><td>missing_security_headers</td><td>info</td><td>Cabeçalho de segurança ausente</td></tr>
+          <tr><td>tls_expiring_soon</td><td>info</td><td>Certificado TLS a vencer</td></tr>
+          <tr><td>tls_self_signed</td><td>info</td><td>Certificado TLS self-signed</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <p>Risco aqui é <strong>regra, não base de CVE</strong>: a correspondência com CVE foi adiada para depois da 1.2, porque consultar a NVD quebraria o "nada sai da máquina".</p>
 
     <p>O campo <code>status</code> de cada host e o campo <code>role</code> são <strong>derivados</strong> dos achados que citam aquele host — nunca texto escrito diretamente. O <code>role</code> vem sempre acompanhado do seu próprio campo <code>evidence</code>, pelo mesmo princípio.</p>
   </section>
@@ -158,7 +186,7 @@
 
   <footer>
     <span><em>Sunna</em> &middot; Documentação</span>
-    <span>Outubro de 2026 &middot; MIT</span>
+    <span>Dezembro de 2026 &middot; v1.2.1 &middot; MIT</span>
   </footer>
 
 </div>
